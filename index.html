@@ -6,321 +6,555 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Coaches">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="theme-color" content="#2563eb">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
 <title>Coaches Tracker</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="config.js"></script>
+<script src="engine.js"></script>
 <style>
-  :root {
-    --bg: #f4f5f7;
-    --card: #ffffff;
-    --ink: #1c1f24;
-    --muted: #6b7280;
-    --line: #e3e6ea;
-    --accent: #2563eb;
-    --good: #16a34a;
-    --bad: #dc2626;
-    --good-bg: #ecfdf3;
-    --bad-bg: #fef2f2;
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-    background: var(--bg);
-    color: var(--ink);
-    line-height: 1.4;
-  }
-  .wrap { max-width: 920px; margin: 0 auto; padding: 20px 16px 80px; }
-  header.app {
-    display: flex; align-items: center; justify-content: space-between;
-    flex-wrap: wrap; gap: 12px; margin-bottom: 18px;
-  }
-  header.app h1 { font-size: 1.35rem; margin: 0; }
-  .month-nav { display: flex; align-items: center; gap: 8px; }
-  .month-nav .label { font-weight: 600; min-width: 150px; text-align: center; }
-  button {
-    font: inherit; cursor: pointer; border: 1px solid var(--line);
-    background: var(--card); color: var(--ink); border-radius: 8px;
-    padding: 7px 12px; transition: background .12s, border-color .12s;
-  }
-  button:hover { background: #f0f2f5; }
-  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-  button.primary:hover { filter: brightness(.95); }
-  button.ghost { background: transparent; border-color: transparent; color: var(--muted); padding: 4px 8px; }
-  button.ghost:hover { background: #ececf0; color: var(--ink); }
-  .toolbar { display: flex; gap: 8px; flex-wrap: wrap; }
+  /* Same visual language as the W&S Trainings app: grouped inset lists on a
+     grey page, sheets from the bottom, 44px targets, light and dark. */
+  :root{
+    color-scheme: light dark;
+    --r-card:14px; --r-inner:10px; --r-sheet:20px; --r-pill:999px;
+    --gutter:16px; --ctl-h:44px; --topbar-h:54px;
+    --fs-hero:2.5rem; --fs-t2:1.375rem; --fs-t3:1.1875rem; --fs-body:1.0625rem;
+    --fs-callout:1rem; --fs-sub:.9375rem; --fs-foot:.8125rem; --fs-cap:.75rem;
+    --dur:250ms; --ease-sheet:cubic-bezier(.32,.72,0,1);
 
-  .coach-card {
-    background: var(--card); border: 1px solid var(--line); border-radius: 14px;
-    padding: 16px 18px; margin-bottom: 18px;
+    --bg:#f2f2f7; --card:#ffffff; --nested:#f2f2f7;
+    --label:#13212b; --label-2:#414e58; --label-3:#636f7b;
+    --sep:rgba(60,60,67,.22); --sep-opaque:#c6c6c8;
+    --fill:rgba(120,120,128,.16); --fill-3:rgba(118,118,128,.12);
+    --accent:#0284c7; --accent-text:#075985; --accent-fill:#075985; --accent-tint:#e0f2fe;
+    --good:#155c33; --good-tint:#dcfce7;
+    --plan:#3a4650; --plan-tint:rgba(120,120,128,.14);
+    --warn:#743e00; --warn-tint:#fff1dc;
+    --bad:#9f1a1a; --bad-tint:#fde8e8;
+    --hero:#0b3f5c; --hero-2:#d6ecf7;
+    --glass:rgba(242,242,247,.82); --glass-edge:rgba(0,0,0,.10);
+    --scrim:rgba(0,0,0,.40);
+    --shadow-card:0 1px 2px rgba(16,42,58,.06);
+    --shadow-sheet:0 -12px 40px rgba(0,0,0,.28);
   }
-  .coach-head { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
-  .coach-head .name { font-size: 1.15rem; font-weight: 700; }
-  .coach-head .meta { color: var(--muted); font-size: .9rem; }
-  .lessons { width: 100%; border-collapse: collapse; margin-top: 8px; }
-  .lessons th { text-align: left; font-size: .72rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--line); }
-  .lessons td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
-  .lessons tr:last-child td { border-bottom: none; }
-  .date-cell { white-space: nowrap; }
-  .date-cell .dow { color: var(--muted); font-size: .82rem; margin-left: 6px; }
-  .coach-edit { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
-  .coach-edit-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
-  .coach-edit-top .lbl { font-size: .72rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
-  .slot-edit { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 0; border-top: 1px dashed var(--line); }
-  .slot-edit .lbl { font-size: .72rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
-  .slot-actions { margin-top: 8px; display: flex; gap: 8px; flex-wrap: wrap; }
-  .dow-picker { display: flex; flex-wrap: wrap; gap: 2px 8px; max-width: 230px; }
-  .dow-picker label { display: inline-flex; align-items: center; gap: 3px; font-size: .82rem; white-space: nowrap; cursor: pointer; }
-  .dow-picker input { margin: 0; }
-  .status-toggle { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
-  .status-toggle button { border: none; border-radius: 0; padding: 4px 12px; font-size: .85rem; background: transparent; color: var(--muted); }
-  .status-toggle button.on-good { background: var(--good-bg); color: var(--good); font-weight: 600; }
-  .status-toggle button.on-bad { background: var(--bad-bg); color: var(--bad); font-weight: 600; }
-  select, input[type="number"], input[type="date"], input[type="text"] {
-    font: inherit; padding: 5px 7px; border: 1px solid var(--line); border-radius: 7px; background: #fff; color: var(--ink);
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#000000; --card:#1c1c1e; --nested:#2c2c2e;
+      --label:#ffffff; --label-2:#b0b9c1; --label-3:#949ea8;
+      --sep:rgba(84,84,88,.65); --sep-opaque:#404044;
+      --fill:rgba(120,120,128,.32); --fill-3:rgba(118,118,128,.24);
+      --accent:#5cc4f5; --accent-text:#5cc4f5; --accent-fill:#0c5c86; --accent-tint:#213844;
+      --good:#8ce8b2; --good-tint:#1d3a29;
+      --plan:#c3cbd2; --plan-tint:rgba(120,120,128,.30);
+      --warn:#f5c377; --warn-tint:#42382b;
+      --bad:#ffada8; --bad-tint:#4a2d2d;
+      --hero:#0c3a52; --hero-2:#bfe1f2;
+      --glass:rgba(18,18,20,.82); --glass-edge:rgba(255,255,255,.10);
+      --scrim:rgba(0,0,0,.60); --shadow-card:none;
+      --shadow-sheet:0 -12px 40px rgba(0,0,0,.6);
+    }
   }
-  input[type="number"] { width: 64px; }
-  input.note { width: 100%; min-width: 90px; }
-  .reason-sel { font-size: .85rem; }
-  .row-dim { opacity: .55; }
-  .row-del { color: var(--muted); padding: 2px 6px; margin-left: 6px; opacity: .5; }
-  .row-del:hover { opacity: 1; color: var(--bad); background: var(--bad-bg); }
-  .extra-section { margin-top: 14px; }
-  .extra-section h3 { font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 6px; }
-  .extra-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 0; border-bottom: 1px dashed var(--line); }
-  .extra-row:last-of-type { border-bottom: none; }
-  .extra-row .lbl { font-size: .8rem; color: var(--muted); }
-  .coach-foot { margin-top: 12px; padding-top: 10px; border-top: 2px solid var(--line); font-size: .95rem; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
-  .coach-foot .pay { font-weight: 700; font-size: 1.05rem; }
-  .muted { color: var(--muted); }
-
-  .grand {
-    position: sticky; bottom: 0; background: var(--card); border: 1px solid var(--line); border-radius: 14px;
-    padding: 14px 18px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
-    box-shadow: 0 -2px 12px rgba(0,0,0,.05); margin-top: 6px;
-  }
-  .grand .total { font-size: 1.2rem; font-weight: 800; }
-
-  /* Settings panel */
-  .settings { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; margin-bottom: 18px; }
-  .settings h2 { margin: 0 0 4px; font-size: 1.05rem; }
-  .settings table { width: 100%; border-collapse: collapse; margin-top: 10px; }
-  .settings th, .settings td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: left; font-size: .9rem; }
-  .settings th { font-size: .72rem; text-transform: uppercase; color: var(--muted); }
-  .settings input.cname { width: 130px; }
-  .settings input.crate { width: 70px; }
-  .settings input.ctime { width: 86px; }
-  .hidden { display: none !important; }
-  .hint { color: var(--muted); font-size: .85rem; margin-top: 6px; }
-  .print-only { display: none; }
-  .login-gate { position: fixed; inset: 0; background: var(--bg); display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 50; }
-  .login-box { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 22px; width: 100%; max-width: 340px; display: flex; flex-direction: column; gap: 10px; }
-  .login-box h2 { margin: 0; font-size: 1.15rem; }
-  .login-box p { margin: 0; font-size: .88rem; }
-  .login-box input { font: inherit; padding: 9px 11px; border: 1px solid var(--line); border-radius: 8px; }
-  .login-err { color: var(--bad); }
-  .sync-pill { font-size: .78rem; color: var(--muted); padding: 3px 9px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); white-space: nowrap; }
-  .sync-pill.bad { color: var(--bad); border-color: var(--bad); }
-
-  @media (max-width: 640px) {
-    .lessons, .lessons thead, .lessons tbody, .lessons th, .lessons td, .lessons tr { display: block; }
-    .lessons thead { display: none; }
-    .lessons tr { border: 1px solid var(--line); border-radius: 10px; margin-bottom: 8px; padding: 6px; }
-    .lessons td { border-bottom: none; padding: 4px 6px; }
-    .lessons td::before { content: attr(data-label); display: block; font-size: .68rem; text-transform: uppercase; color: var(--muted); }
+  @media (prefers-reduced-motion: reduce){
+    *,*::before,*::after{ transition-duration:.01ms !important; animation-duration:.01ms !important; }
   }
 
-  @media print {
-    body { background: #fff; }
-    .no-print { display: none !important; }
-    .print-only { display: inline; }
-    .coach-card, .grand { box-shadow: none; border-color: #ccc; break-inside: avoid; }
-    .grand { position: static; }
-    .wrap { max-width: 100%; padding: 0; }
+  *{ box-sizing:border-box; }
+  html,body{ margin:0; padding:0; }
+  html{ -webkit-text-size-adjust:100%; }
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    font-size:var(--fs-body); line-height:1.3;
+    background:var(--bg); color:var(--label);
+    -webkit-tap-highlight-color:transparent;
+  }
+  .hidden{ display:none !important; }
+  .muted{ color:var(--label-2); }
+
+  /* ---------- top bar ---------- */
+  .topbar{
+    position:fixed; left:0; right:0; top:0; z-index:30;
+    display:flex; align-items:center; gap:4px;
+    min-height:calc(env(safe-area-inset-top) + var(--topbar-h));
+    padding:env(safe-area-inset-top) max(6px,env(safe-area-inset-right)) 0 max(6px,env(safe-area-inset-left));
+    background:var(--glass);
+    -webkit-backdrop-filter:blur(20px) saturate(180%); backdrop-filter:blur(20px) saturate(180%);
+    border-bottom:1px solid var(--glass-edge);
+  }
+  .tb-center{
+    flex:1; min-width:0; text-align:center; border:0; background:transparent; color:var(--label);
+    min-height:var(--ctl-h); display:flex; flex-direction:column; align-items:center; justify-content:center;
+    padding:0 4px; font:inherit; cursor:pointer; border-radius:var(--r-inner);
+  }
+  .tb-center:active{ background:var(--fill-3); }
+  .tb-title{ font-size:var(--fs-body); font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; }
+  .tb-sub{ font-size:var(--fs-cap); color:var(--label-2); font-weight:500; display:flex; align-items:center; gap:5px; }
+  .tb-sub .dot{ width:7px; height:7px; border-radius:50%; background:var(--good); flex:none; }
+  .tb-sub.bad{ color:var(--bad); }
+  .tb-sub.bad .dot{ background:var(--bad); }
+  .tb-sub.busy .dot{ background:var(--label-3); }
+  .iconbtn{
+    width:var(--ctl-h); height:var(--ctl-h); flex:none; border:0; border-radius:50%;
+    background:transparent; color:var(--accent-text); display:grid; place-items:center; cursor:pointer;
+  }
+  .iconbtn:active{ background:var(--fill-3); }
+  .iconbtn svg{ width:24px; height:24px; }
+
+  /* ---------- page ---------- */
+  .wrap{
+    max-width:720px; margin:0 auto;
+    padding:calc(env(safe-area-inset-top) + var(--topbar-h) + 14px) max(var(--gutter),env(safe-area-inset-right)) calc(max(env(safe-area-inset-bottom),12px) + 28px) max(var(--gutter),env(safe-area-inset-left));
+  }
+
+  /* hero: the one number this app exists for */
+  .hero{
+    background:var(--hero); color:#fff; border-radius:20px; padding:18px 18px 16px;
+    box-shadow:var(--shadow-card);
+  }
+  .hero-label{ font-size:var(--fs-sub); color:var(--hero-2); font-weight:600; }
+  .hero-amount{ font-size:var(--fs-hero); font-weight:800; letter-spacing:-.01em; line-height:1.1; margin-top:2px; font-variant-numeric:tabular-nums; }
+  .hero-meta{ font-size:var(--fs-sub); color:var(--hero-2); margin-top:2px; }
+  .hero-chips{ display:flex; flex-wrap:wrap; gap:6px; margin-top:12px; }
+  .hchip{
+    display:inline-flex; align-items:center; gap:7px; padding:6px 11px 6px 8px; border-radius:var(--r-pill);
+    background:rgba(255,255,255,.12); font-size:var(--fs-sub); font-weight:600; font-variant-numeric:tabular-nums;
+  }
+  .hchip .av{ width:20px; height:20px; font-size:.6875rem; }
+  .hero-status{
+    margin-top:14px; padding-top:12px; border-top:1px solid rgba(255,255,255,.18);
+    display:flex; align-items:center; gap:10px;
+  }
+  .hs-text{ flex:1; min-width:0; }
+  .hs-title{ font-size:var(--fs-sub); font-weight:700; display:flex; align-items:center; gap:6px; }
+  .hs-sub{ font-size:var(--fs-foot); color:var(--hero-2); margin-top:1px; }
+  .hs-dot{ width:8px; height:8px; border-radius:50%; background:#6ee7a8; flex:none; }
+  .hs-dot.warn{ background:#fbbf5e; }
+  .hs-dot.lock{ background:#cbd5e1; }
+  .hero button.onhero{
+    background:rgba(255,255,255,.16); color:#fff; border:0; min-height:36px; padding:0 14px;
+    border-radius:var(--r-pill); font-size:var(--fs-sub); font-weight:600; flex:none;
+  }
+  .hero button.onhero:active{ background:rgba(255,255,255,.28); }
+  .hero-actions{ margin-top:12px; }
+  .hero-actions button{
+    width:100%; min-height:var(--ctl-h); border:0; border-radius:12px;
+    background:#fff; color:var(--hero); font:inherit; font-weight:700; cursor:pointer;
+  }
+  .hero-actions button:active{ opacity:.85; }
+
+  /* notices (breaks, warnings) */
+  .notice{
+    display:flex; gap:10px; align-items:flex-start; margin-top:12px;
+    background:var(--card); border-radius:var(--r-card); padding:12px 14px; box-shadow:var(--shadow-card);
+    font-size:var(--fs-sub); color:var(--label-2);
+  }
+  .notice strong{ color:var(--label); font-weight:600; }
+  .notice .ic{ font-size:1.1rem; line-height:1.2; }
+
+  /* ---------- coach sections ---------- */
+  .coach{ margin-top:26px; }
+  .coach-head{ display:flex; align-items:center; gap:12px; padding:0 4px 8px; }
+  .av{
+    width:38px; height:38px; border-radius:50%; flex:none; display:grid; place-items:center;
+    background:var(--c,#0f766e); color:#fff; font-weight:700; font-size:1rem;
+  }
+  .ch-main{ flex:1; min-width:0; }
+  .ch-name{ font-size:var(--fs-t3); font-weight:700; }
+  .ch-sub{ font-size:var(--fs-foot); color:var(--label-2); margin-top:1px; }
+  .ch-sub.warn{ color:var(--warn); }
+  .ch-pay{ font-size:var(--fs-t3); font-weight:800; font-variant-numeric:tabular-nums; }
+
+  .list{ background:var(--card); border-radius:var(--r-card); box-shadow:var(--shadow-card); overflow:hidden; }
+  .list + .list{ margin-top:10px; }
+  .list-head{
+    font-size:var(--fs-foot); font-weight:600; color:var(--label-2); text-transform:uppercase; letter-spacing:.03em;
+    padding:12px 16px 4px;
+  }
+  .row{
+    width:100%; display:flex; align-items:center; gap:12px; text-align:left;
+    min-height:60px; padding:9px 12px 9px 12px; border:0; background:transparent; color:var(--label);
+    font:inherit; cursor:pointer; position:relative;
+  }
+  .row + .row::before{ content:""; position:absolute; top:0; left:66px; right:0; border-top:1px solid var(--sep); }
+  .row:active{ background:var(--fill-3); }
+  .row.today{ background:var(--accent-tint); }
+  .r-date{
+    width:42px; flex:none; text-align:center; line-height:1.05;
+  }
+  .r-dow{ display:block; font-size:var(--fs-cap); font-weight:700; color:var(--label-2); text-transform:uppercase; letter-spacing:.04em; }
+  .r-day{ display:block; font-size:1.375rem; font-weight:700; font-variant-numeric:tabular-nums; }
+  .row.cancel .r-day, .row.cancel .r-title{ color:var(--label-3); }
+  .row.cancel .r-title{ text-decoration:line-through; text-decoration-color:var(--label-3); }
+  .r-main{ flex:1; min-width:0; }
+  .r-title{ font-size:var(--fs-callout); font-weight:600; overflow-wrap:anywhere; }
+  .r-sub{ font-size:var(--fs-foot); color:var(--label-2); margin-top:2px; overflow-wrap:anywhere; }
+  .r-sub .ed{ color:var(--accent-text); font-weight:600; }
+  .chip{
+    flex:none; font-size:var(--fs-cap); font-weight:700; padding:4px 9px; border-radius:var(--r-pill); white-space:nowrap;
+  }
+  .chip.ok{ background:var(--good-tint); color:var(--good); }
+  .chip.plan{ background:var(--plan-tint); color:var(--plan); }
+  .chip.bad{ background:var(--bad-tint); color:var(--bad); }
+  .chip.warn{ background:var(--warn-tint); color:var(--warn); }
+  .chev{ flex:none; color:var(--label-3); width:8px; }
+  .empty{ padding:16px; font-size:var(--fs-sub); color:var(--label-2); }
+  .addrow{
+    width:100%; display:flex; align-items:center; gap:10px; min-height:var(--ctl-h);
+    padding:0 16px; border:0; border-top:1px solid var(--sep); background:transparent;
+    color:var(--accent-text); font:inherit; font-size:var(--fs-callout); font-weight:600; cursor:pointer; text-align:left;
+  }
+  .addrow:active{ background:var(--fill-3); }
+  .addrow:disabled{ color:var(--label-3); cursor:default; }
+  .coach-foot{ font-size:var(--fs-foot); color:var(--label-2); padding:8px 4px 0; font-variant-numeric:tabular-nums; }
+
+  .foot{ font-size:var(--fs-foot); color:var(--label-3); text-align:center; margin:28px 0 0; }
+  .foot + .foot{ margin-top:4px; }
+
+  /* ---------- sheet ---------- */
+  .scrim{ position:fixed; inset:0; z-index:60; background:var(--scrim); opacity:0; pointer-events:none; transition:opacity var(--dur) ease; }
+  .scrim.on{ opacity:1; pointer-events:auto; touch-action:none; }
+  .sheet{
+    position:fixed; left:0; right:0; bottom:0; z-index:61; margin:0 auto; max-width:620px;
+    display:flex; flex-direction:column; max-height:90dvh; overflow:hidden;
+    border-radius:var(--r-sheet) var(--r-sheet) 0 0; background:var(--nested); color:var(--label);
+    box-shadow:var(--shadow-sheet); transform:translateY(102%);
+    transition:transform 340ms var(--ease-sheet);
+    padding-bottom:max(env(safe-area-inset-bottom),14px);
+  }
+  @media (prefers-color-scheme: dark){ .sheet{ background:var(--card); } .sheet .list,.sheet .field{ background:var(--nested); } }
+  .sheet.on{ transform:translateY(0); }
+  .grabber{ width:36px; height:5px; border-radius:3px; margin:7px auto 0; background:var(--label-3); opacity:.6; flex:none; }
+  .sheet-head{ flex:none; display:flex; align-items:center; gap:8px; padding:8px 8px 6px var(--gutter); }
+  .sheet-title{ flex:1; min-width:0; font-size:var(--fs-t2); font-weight:700; line-height:1.2; }
+  .sheet-done{ border:0; background:transparent; color:var(--accent-text); font:inherit; font-weight:700; min-height:var(--ctl-h); padding:0 12px; border-radius:var(--r-inner); cursor:pointer; }
+  .sheet-done:active{ background:var(--fill-3); }
+  .sheet-body{ flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:4px var(--gutter) 12px; }
+  .sheet .sub{ font-size:var(--fs-sub); color:var(--label-2); margin:-2px 0 12px; }
+  .group-label{ font-size:var(--fs-foot); font-weight:600; color:var(--label-2); text-transform:uppercase; letter-spacing:.03em; margin:18px 4px 6px; }
+  .sheet .list{ box-shadow:none; }
+  .info{ font-size:var(--fs-sub); color:var(--label-2); line-height:1.4; }
+  .info p{ margin:0 0 8px; }
+  .info ol{ margin:0 0 8px; padding-left:20px; }
+  .info li{ margin-bottom:6px; }
+  .lockbox{ background:var(--warn-tint); color:var(--warn); border-radius:12px; padding:10px 12px; font-size:var(--fs-sub); font-weight:600; margin-bottom:10px; }
+
+  .seg{ display:flex; background:var(--fill); border-radius:12px; padding:3px; gap:3px; }
+  .seg button{
+    flex:1; min-height:40px; border:0; border-radius:9px; background:transparent; color:var(--label);
+    font:inherit; font-weight:600; font-size:var(--fs-callout); cursor:pointer;
+  }
+  .seg button.on{ background:var(--card); box-shadow:0 1px 3px rgba(0,0,0,.15); }
+  .seg button.on.good{ color:var(--good); }
+  .seg button.on.bad{ color:var(--bad); }
+  @media (prefers-color-scheme: dark){ .seg button.on{ background:#48484a; } }
+
+  .chips{ display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+  .pick{
+    min-height:38px; padding:0 14px; border-radius:var(--r-pill); border:1px solid var(--sep-opaque);
+    background:var(--card); color:var(--label); font:inherit; font-size:var(--fs-sub); font-weight:600; cursor:pointer;
+  }
+  .pick.on{ background:var(--accent-fill); border-color:var(--accent-fill); color:#fff; }
+  .pick:disabled,.seg button:disabled{ opacity:.45; cursor:default; }
+
+  .field{
+    display:flex; align-items:center; gap:12px; background:var(--card); border-radius:12px;
+    min-height:50px; padding:4px 6px 4px 14px;
+  }
+  .field + .field{ margin-top:8px; }
+  .field label{ flex:none; font-size:var(--fs-callout); color:var(--label); min-width:96px; }
+  .field input,.field select{
+    flex:1; min-width:0; border:0; background:transparent; color:var(--label); font:inherit; font-size:var(--fs-callout);
+    min-height:40px; padding:0 8px; text-align:right; outline:none;
+  }
+  .field input:focus,.field select:focus{ background:var(--fill-3); border-radius:8px; }
+  .field input[type="text"].left{ text-align:left; }
+  .stepper{ display:flex; align-items:center; gap:4px; margin-left:auto; }
+  .stepper button{
+    width:40px; height:40px; border-radius:50%; border:0; background:var(--fill); color:var(--label);
+    font-size:1.35rem; font-weight:600; cursor:pointer; display:grid; place-items:center;
+  }
+  .stepper button:active{ background:var(--fill-3); }
+  .stepper button:disabled{ opacity:.4; }
+  .stepper output{ min-width:58px; text-align:center; font-weight:700; font-variant-numeric:tabular-nums; }
+
+  .btn{
+    width:100%; min-height:var(--ctl-h); border-radius:12px; border:0; font:inherit; font-weight:600; cursor:pointer;
+    background:var(--card); color:var(--accent-text); margin-top:10px;
+  }
+  .btn.primary{ background:var(--accent-fill); color:#fff; }
+  .btn.danger{ color:var(--bad); }
+  .btn:active{ opacity:.8; }
+  .btn:disabled{ opacity:.45; cursor:default; }
+  .btnrow{ display:flex; gap:10px; }
+  .btnrow .btn{ flex:1; }
+
+  .menu .row{ min-height:52px; }
+  .menu .ico{ width:30px; height:30px; border-radius:8px; display:grid; place-items:center; color:#fff; flex:none; font-size:1rem; }
+  .menu .r-title{ font-weight:500; }
+  .menu .row + .row::before{ left:56px; }
+
+  .bm{
+    display:inline-flex; align-items:center; gap:8px; padding:10px 16px; border-radius:12px;
+    background:var(--accent-fill); color:#fff; font-weight:700; text-decoration:none; cursor:grab; margin:4px 0;
+  }
+  a{ color:var(--accent-text); }
+
+  .coachcard{ background:var(--card); border-radius:var(--r-card); padding:6px 0 4px; margin-bottom:12px; }
+  .sheet .coachcard{ background:var(--card); }
+  @media (prefers-color-scheme: dark){ .sheet .coachcard{ background:var(--nested); } }
+  .coachcard .field{ background:transparent; min-height:46px; }
+  .coachcard .field + .field{ margin-top:0; border-top:1px solid var(--sep); border-radius:0; }
+  .coachcard .cc-head{ display:flex; align-items:center; gap:10px; padding:6px 14px 4px; }
+  .coachcard .cc-head .av{ width:30px; height:30px; font-size:.85rem; }
+  .coachcard .cc-head strong{ flex:1; }
+  .linkbtn{ border:0; background:transparent; color:var(--bad); font:inherit; font-size:var(--fs-sub); font-weight:600; min-height:var(--ctl-h); padding:0 6px; cursor:pointer; }
+
+  .paytable{ width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; }
+  .paytable td{ padding:11px 14px; border-top:1px solid var(--sep); font-size:var(--fs-callout); }
+  .paytable tr:first-child td{ border-top:0; }
+  .paytable td.r{ text-align:right; font-weight:700; }
+  .paytable tr.total td{ font-weight:800; font-size:var(--fs-body); }
+  .paytable .muted{ font-size:var(--fs-foot); display:block; }
+
+  /* ---------- toast ---------- */
+  .toast{
+    position:fixed; left:50%; bottom:calc(max(env(safe-area-inset-bottom),12px) + 16px); z-index:100;
+    transform:translate(-50%,20px); opacity:0; pointer-events:none;
+    background:#13212b; color:#fff; padding:12px 16px; border-radius:14px; max-width:min(92vw,520px);
+    font-size:var(--fs-sub); font-weight:600; box-shadow:0 8px 30px rgba(0,0,0,.3);
+    transition:opacity var(--dur) ease, transform var(--dur) ease;
+  }
+  .toast.on{ opacity:1; transform:translate(-50%,0); }
+  .toast.bad{ background:#9f1a1a; }
+  @media (prefers-color-scheme: dark){ .toast{ background:#3a3a3c; } }
+
+  /* ---------- sign in ---------- */
+  .login-gate{ position:fixed; inset:0; z-index:90; background:var(--bg); display:flex; align-items:center; justify-content:center; padding:20px; }
+  .login-box{ width:100%; max-width:360px; display:flex; flex-direction:column; gap:10px; }
+  .login-box .logo{ width:64px; height:64px; border-radius:16px; margin:0 auto 6px; display:block; }
+  .login-box h2{ margin:0; font-size:var(--fs-t2); text-align:center; }
+  .login-box p{ margin:0 0 6px; font-size:var(--fs-sub); text-align:center; color:var(--label-2); }
+  .login-box input{
+    font:inherit; min-height:50px; padding:0 14px; border:0; border-radius:12px; background:var(--card); color:var(--label);
+  }
+  .login-box button{ min-height:50px; border:0; border-radius:12px; background:var(--accent-fill); color:#fff; font:inherit; font-weight:700; cursor:pointer; }
+  .login-err{ color:var(--bad); text-align:center; font-size:var(--fs-sub); }
+
+  @media (hover:hover) and (pointer:fine){
+    .row:hover,.addrow:hover{ background:var(--fill-3); }
+    .iconbtn:hover{ background:var(--fill-3); }
+  }
+
+  /* ---------- print: a plain payout sheet ---------- */
+  @media print{
+    :root{ --bg:#fff; --card:#fff; --label:#000; --label-2:#333; }
+    body{ background:#fff; }
+    .topbar,.sheet,.scrim,.toast,.no-print,.addrow,.chev,.hero-status,.hero-actions,.foot{ display:none !important; }
+    .wrap{ padding:0; max-width:100%; }
+    .hero{ background:#fff; color:#000; border:1px solid #999; }
+    .hero-label,.hero-meta{ color:#333; }
+    .hchip{ background:#eee; }
+    .list{ box-shadow:none; border:1px solid #ccc; break-inside:avoid; }
+    .coach{ break-inside:avoid; }
+    .row{ min-height:0; padding:4px 10px; }
   }
 </style>
 </head>
 <body>
 <div id="loginGate" class="login-gate hidden">
   <form class="login-box" id="loginForm">
-    <h2>🏊 Coaches Tracker</h2>
-    <p class="muted" id="loginMsg">Sign in to load your lessons.</p>
-    <input type="email" id="loginEmail" placeholder="email" autocomplete="username" required>
-    <input type="password" id="loginPass" placeholder="password" autocomplete="current-password" required>
-    <button type="submit" class="primary" id="loginBtn">Sign in</button>
+    <img class="logo" src="icon-192.png" alt="">
+    <h2>Coaches Tracker</h2>
+    <p id="loginMsg">Sign in to load your lessons.</p>
+    <input type="email" id="loginEmail" placeholder="Email" autocomplete="username" required>
+    <input type="password" id="loginPass" placeholder="Password" autocomplete="current-password" required>
+    <button type="submit" id="loginBtn">Sign in</button>
     <p class="login-err hidden" id="loginErr"></p>
   </form>
 </div>
 
-<div class="wrap">
-  <header class="app">
-    <h1>🏊 Coaches Tracker</h1>
-    <div class="month-nav no-print">
-      <button id="prevMonth" aria-label="Previous month">‹</button>
-      <span class="label" id="monthLabel"></span>
-      <button id="nextMonth" aria-label="Next month">›</button>
-      <button id="todayBtn" class="ghost">Today</button>
-    </div>
-    <div class="toolbar no-print">
-      <button id="settingsBtn">⚙ Settings</button>
-      <button id="exportBtn">⬇ Export</button>
-      <button id="printBtn" class="ghost">🖨 Print</button>
-      <span class="sync-pill" id="syncPill">·</span>
-      <button id="signOutBtn" class="ghost">Sign out</button>
-    </div>
-  </header>
+<header class="topbar no-print">
+  <button class="iconbtn" id="prevMonth" aria-label="Previous month"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <button class="tb-center" id="monthBtn" aria-label="Go to this month">
+    <span class="tb-title" id="monthLabel">Coaches</span>
+    <span class="tb-sub busy" id="syncPill"><span class="dot"></span><span id="syncText">Loading</span></span>
+  </button>
+  <button class="iconbtn" id="nextMonth" aria-label="Next month"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
+  <button class="iconbtn" id="menuBtn" aria-label="Menu"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>
+</header>
 
-  <section class="settings hidden no-print" id="settingsPanel">
-    <h2>Coaches</h2>
-    <div class="hint">Edit names, hourly rates, and the weekly lesson slots. A coach can have several slots, so two lessons on the same day or different times on different days both work. Changes apply to every month (already-logged hours are kept).</div>
-    <div id="settingsRows"></div>
-    <div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap;">
-      <button id="addCoachBtn">+ Add coach</button>
-      <button id="closeSettingsBtn" class="primary">Done</button>
-    </div>
-    <div class="hint" style="margin-top:14px;">
-      Danger zone: <button id="resetAllBtn" class="ghost" style="color:var(--bad)">Erase all data</button>
-    </div>
-  </section>
+<main class="wrap" id="main">
+  <section class="hero" id="hero"></section>
+  <div id="notices"></div>
+  <div id="coaches"></div>
+  <p class="foot" id="storageNote">Checking connection…</p>
+  <p class="foot">Build v6 · follows Eversports</p>
+</main>
 
-  <div id="coachesContainer"></div>
-
-  <div class="grand">
-    <div><span class="muted">Total to pay — </span><span id="grandMonthLabel"></span></div>
-    <div class="total" id="grandTotal">€0.00</div>
+<div class="scrim" id="scrim"></div>
+<section class="sheet" id="sheet" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="sheetTitle">
+  <div class="grabber"></div>
+  <div class="sheet-head">
+    <div class="sheet-title" id="sheetTitle"></div>
+    <button class="sheet-done" id="sheetDone">Done</button>
   </div>
-
-  <p class="hint no-print" style="margin-top:18px;" id="storageNote">
-    Checking connection…
-  </p>
-  <p class="hint no-print" style="margin-top:4px; opacity:.7;">Build v5 · sync</p>
-</div>
+  <div class="sheet-body" id="sheetBody"></div>
+</section>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
 "use strict";
 (function () {
+  const E = window.CTRACK_ENGINE;
   const LS_KEY = "coachesTracker.v1";
-  const DOW = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
-  const DOW_SHORT = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
-  const REASONS = ["holiday", "pool closed", "coach unavailable", "other"];
+  const DOW_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const DOW_LONG = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  const COLORS = ["#0f766e", "#c2410c", "#7c3aed", "#be185d", "#1d4ed8", "#4d7c0f"];
+  const EVERSPORTS_PAGE = "https://www.eversports.nl/scl/win-and-swim";
+  const now = new Date();
+  const TODAY = E.todayOf(now);
+  const THIS_MONTH = E.monthKey(now.getFullYear(), now.getMonth());
+  const $ = id => document.getElementById(id);
 
-  // ---------- defaults ----------
-  function uid() {
-    return (crypto && crypto.randomUUID) ? crypto.randomUUID() : "id-" + Math.random().toString(36).slice(2) + Date.now();
-  }
-  function defaultData() {
-    return {
-      coaches: [
-        { id: uid(), name: "Mobina", rate: 30, slots: [
-            { id: uid(), weekdays: [1, 4], start: "18:30", end: "19:30", hours: 1 },
-          ] },
-        { id: uid(), name: "Kesler", rate: 30, slots: [
-            { id: uid(), weekdays: [6], start: "16:00", end: "17:00", hours: 1 },
-            { id: uid(), weekdays: [6], start: "17:00", end: "18:00", hours: 1 },
-          ] },
-      ],
-      months: {}
-    };
-  }
+  let curKey = THIS_MONTH;
+  let data = null;
+  let fileSnap = null;       // eversports.json, shipped with the app
+  let pendingImport = null;  // a fresh pull that arrived in the address (#ev=...)
 
-  // The coach shape has changed twice. Oldest: a single `weekday` plus one
-  // start/end/durationHours. Then: a `weekdays` array, still one time slot.
-  // Now: a `slots` list, each slot with its own days, so a coach can teach twice
-  // on the same day, or at different times on different days. Old saved data is
-  // upgraded in place on load, and doing it twice is harmless.
-  function cleanDays(arr) {
-    if (!Array.isArray(arr)) return [];
-    return [...new Set(arr.filter(d => Number.isInteger(d) && d >= 0 && d <= 6))].sort();
-  }
-  function normalizeCoach(c) {
-    if (!Array.isArray(c.slots)) {
-      const days = Array.isArray(c.weekdays) ? c.weekdays
-                 : (typeof c.weekday === "number" ? [c.weekday] : []);
-      c.slots = [{
-        id: uid(),
-        weekdays: cleanDays(days),
-        start: c.start || "18:00",
-        end: c.end || "19:00",
-        hours: Number(c.durationHours) > 0 ? Number(c.durationHours) : 1
-      }];
+  // ---------------------------------------------------------- helpers ----
+  function el(tag, props, ...kids) {
+    const n = document.createElement(tag);
+    if (props) for (const [k, v] of Object.entries(props)) {
+      if (v == null || v === false) continue;
+      if (k === "class") n.className = v;
+      else if (k === "text") n.textContent = v;
+      else if (k === "style") n.style.cssText = v;
+      else if (k.startsWith("on")) n[k] = v;
+      else if (k in n && k !== "list") n[k] = v;
+      else n.setAttribute(k, v === true ? "" : v);
     }
-    c.slots.forEach(sl => {
-      if (!sl.id) sl.id = uid();
-      sl.weekdays = cleanDays(sl.weekdays);
-      sl.start = sl.start || "18:00";
-      sl.end = sl.end || "19:00";
-      sl.hours = Number(sl.hours) > 0 ? Number(sl.hours) : 1;
-    });
-    c.slots.sort((a, b) => a.start < b.start ? -1 : a.start > b.start ? 1 : 0);
-    delete c.weekday; delete c.weekdays;
-    delete c.start; delete c.end; delete c.durationHours;
-    return c;
+    kids.flat().forEach(c => { if (c != null && c !== false) n.append(c.nodeType ? c : String(c)); });
+    return n;
   }
-  function addHour(hhmm) {
-    const [h, mi] = String(hhmm || "18:00").split(":").map(Number);
-    const t = ((isNaN(h) ? 18 : h) + 1) % 24;
-    return String(t).padStart(2, "0") + ":" + String(isNaN(mi) ? 0 : mi).padStart(2, "0");
+  // append that skips null and false, which the native one would print
+  function put(parent, ...kids) {
+    kids.flat().forEach(c => { if (c != null && c !== false) parent.append(c.nodeType ? c : String(c)); });
+    return parent;
   }
-  function slotById(coach, slotId) {
-    return coach ? coach.slots.find(sl => sl.id === slotId) : null;
+  function eur(n) { return "€" + (Math.round(n * 100) / 100).toFixed(2); }
+  function hrs(h) { return (Math.round(h * 100) / 100) + " h"; }
+  function plural(n, w) { return n + " " + w + (n === 1 ? "" : /s$/.test(w) ? "es" : "s"); }
+  function cap(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
+  function monthName(key, short) {
+    const { y, m } = E.parseMonthKey(key);
+    return new Date(y, m, 1).toLocaleDateString("en-GB", short ? { month: "long" } : { month: "long", year: "numeric" });
   }
-  function dayLabel(weekdays, short) {
-    if (!weekdays.length) return "no day set";
-    const names = weekdays.map(d => (short ? DOW_SHORT : DOW)[d]);
-    if (names.length === 1) return names[0];
-    return names.slice(0, -1).join(", ") + " & " + names[names.length - 1];
+  function dateParts(s) { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); }
+  function prettyDate(s, withDow) {
+    return dateParts(s).toLocaleDateString("en-GB", withDow ? { weekday: "short", day: "numeric", month: "short" } : { day: "numeric", month: "short" });
   }
-  function slotLabel(sl) {
-    return dayLabel(sl.weekdays, sl.weekdays.length > 1) + " " + sl.start + "\u2013" + sl.end;
+  function prettyStamp(ms) {
+    const d = new Date(ms);
+    return d.toLocaleDateString("en-GB", { day: "numeric", month: "short" }) + ", " +
+           d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
   }
-  function coachScheduleLabel(coach) {
-    if (!coach.slots.length) return "no lessons scheduled";
-    return coach.slots.map(slotLabel).join(" \u00b7 ");
+  function shortClass(n) { return String(n || "").replace(/\s+(Lesson|Class)$/i, ""); }
+  function coachColor(i) { return COLORS[i % COLORS.length]; }
+  function initial(name) { return (String(name || "?").trim()[0] || "?").toUpperCase(); }
+  function avatar(c, i) { return el("span", { class: "av", style: "--c:" + coachColor(i), text: initial(c.name), "aria-hidden": "true" }); }
+
+  let toastTimer = null;
+  function toast(msg, bad) {
+    const t = $("toast");
+    t.textContent = msg;
+    t.classList.toggle("bad", !!bad);
+    t.classList.add("on");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove("on"), bad ? 6500 : 4200);
   }
 
-  // ---------- storage ----------
-  let data;
-  // Load the local cache. Used offline, and as the source for the one-time
-  // upload of data that predates syncing.
-  function loadCache() {
+  // ------------------------------------------------------- snapshots ----
+  let docSnapRaw = null, docSnapParsed = null;
+  function docSnap() {
+    const raw = data && data.eversports;
+    if (!raw) return null;
+    if (raw !== docSnapRaw) { docSnapRaw = raw; docSnapParsed = E.parseSnapshot(raw); }
+    return docSnapParsed;
+  }
+  function snaps() { return [fileSnap, docSnap()].filter(Boolean); }
+  function fmtRange(s) { return prettyDate(s.from) + " " + s.from.slice(0, 4) + " – " + prettyDate(s.to) + " " + s.to.slice(0, 4); }
+
+  async function loadFileSnap() {
     try {
-      const raw = localStorage.getItem(LS_KEY);
-      data = raw ? JSON.parse(raw) : null;
-    } catch (e) { data = null; }
-    const had = !!data;
-    normalizeLoaded();
-    return had;
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), 6000);
+      const r = await fetch("eversports.json", { cache: "no-cache", signal: ctrl.signal });
+      clearTimeout(t);
+      if (r.ok) fileSnap = E.parseSnapshot(await r.json());
+    } catch (e) { console.warn("eversports.json did not load", e); }
   }
-  // ---------- cloud storage ----------
-  // The whole tracker is one JSON document in ct_state. Writes are debounced and
-  // sent with the updated_at we last saw, so a write from another device cannot
-  // be silently clobbered: the update matches no row and we reload instead.
+
+  // ------------------------------------------------------------ data ----
+  function defaultData() {
+    return { coaches: [
+      { id: E.uid(), name: "Mobina", rate: 30, slots: [] },
+      { id: E.uid(), name: "Kesler", rate: 30, slots: [] }
+    ], months: {} };
+  }
+  function loadCache() {
+    try { const raw = localStorage.getItem(LS_KEY); data = raw ? JSON.parse(raw) : null; }
+    catch (e) { data = null; }
+    return !!data;
+  }
+  function cacheLocally() { try { localStorage.setItem(LS_KEY, JSON.stringify(data)); } catch (e) {} }
+
+  // Everything that runs on freshly loaded data, cloud or cache. Returns true
+  // when the doc gained something that must be written back once.
+  function afterLoad(applyImport) {
+    if (!data || !Array.isArray(data.coaches) || typeof data.months !== "object") data = defaultData();
+    let mustSave = E.normalize(data, snaps(), now).mustSave;
+    if (applyImport && pendingImport) mustSave = takeImport() || mustSave;
+    return mustSave;
+  }
+  function takeImport() {
+    const raw = pendingImport; pendingImport = null;
+    const snap = E.parseSnapshot(raw);
+    if (!snap) { toast("That Eversports pull could not be read, so nothing changed.", true); return false; }
+    const newest = E.newestSnapshot(snaps());
+    if (newest && newest.pulledMs >= snap.pulledMs) { toast("The tracker already has this schedule or a newer one."); return false; }
+    data.eversports = raw;
+    E.normalize(data, snaps(), now);
+    toast("Schedule updated from Eversports: " + snap.sessions.length + " classes, " + fmtRange(snap) + ".");
+    return true;
+  }
+  function readImportFromAddress() {
+    if (!location.hash.startsWith("#ev=")) return;
+    try { pendingImport = JSON.parse(decodeURIComponent(location.hash.slice(4))); }
+    catch (e) { pendingImport = { bad: true }; }
+    history.replaceState(null, "", location.pathname + location.search);
+  }
+
+  // ---------------------------------------------------- cloud storage ----
+  // The whole tracker is one JSON document in ct_state. Writes are debounced
+  // and carry the updated_at we last saw, so a write from another device is
+  // never overwritten in silence: the update matches no row and we reload.
   const cfg = window.CTRACK_CONFIG || {};
-  let sb = null, seenAt = null, pushTimer = null, pushing = false, again = false;
-  const pill = () => document.getElementById("syncPill");
-  function setSync(text, bad) {
-    const el = pill(); if (!el) return;
-    el.textContent = text;
-    el.classList.toggle("bad", !!bad);
+  let sb = null, seenAt = null, pushTimer = null, pushing = false, again = false, startedFor = null;
+  function setSync(text, state) {
+    $("syncText").textContent = text;
+    $("syncPill").className = "tb-sub" + (state ? " " + state : "");
   }
-
-  function cacheLocally() {
-    try { localStorage.setItem(LS_KEY, JSON.stringify(data)); } catch (e) {}
-  }
-
   function save() {
-    cacheLocally();                       // instant local copy, also the offline fallback
+    cacheLocally();
     if (!sb) return;
-    setSync("saving…");
+    setSync("Saving…", "busy");
     clearTimeout(pushTimer);
-    pushTimer = setTimeout(push, 600);    // collapse rapid edits into one write
+    pushTimer = setTimeout(push, 600);
   }
-
   async function push() {
     if (!sb) return;
     if (pushing) { again = true; return; }
@@ -330,697 +564,559 @@
       if (seenAt) q = q.eq("updated_at", seenAt);
       const { data: rows, error } = await q.select("updated_at");
       if (error) throw error;
-      if (!rows || !rows.length) {        // someone else wrote first
-        setSync("reloading…", true);
-        await pull(true);
-        return;
-      }
+      if (!rows || !rows.length) { setSync("Reloading…", "busy"); await pull(true); return; }
       seenAt = rows[0].updated_at;
-      setSync("saved");
+      setSync("Saved");
     } catch (e) {
-      setSync("offline", true);
+      setSync("Offline", "bad");
       console.warn("save failed", e);
     } finally {
       pushing = false;
       if (again) { again = false; push(); }
     }
   }
-
   async function pull(isConflict) {
-    const { data: row, error } = await sb.from("ct_state")
-      .select("doc, updated_at").eq("id", "singleton").single();
+    const { data: row, error } = await sb.from("ct_state").select("doc, updated_at").eq("id", "singleton").single();
     if (error) throw error;
     seenAt = row.updated_at;
     data = row.doc && Array.isArray(row.doc.coaches) ? row.doc : defaultData();
-    normalizeLoaded();
+    const mustSave = afterLoad(true);
     cacheLocally();
     render();
-    setSync(isConflict ? "reloaded" : "synced");
-    storageNote("Synced to your Supabase account. The same data shows on every device you sign in on.");
-    if (isConflict) {
-      alert("This tracker was changed on another device, so the newer version was loaded. Please redo your last edit.");
+    setSync(isConflict ? "Reloaded" : "Synced");
+    storageNote("Synced to your Supabase account. Every device you sign in on shows the same data.");
+    if (isConflict) toast("This tracker was changed on another device, so the newer version was loaded. Please redo your last change.", true);
+    if (mustSave) save();
+  }
+
+  // ----------------------------------------------------------- render ----
+  let lastRes = null;
+  // skipSheet: repaint the page but leave an open sheet alone, so a field that
+  // just lost focus does not rebuild the button the finger is landing on
+  function render(skipSheet) {
+    if (!data) return;
+    const res = E.reconcileMonth(data, curKey, snaps());
+    lastRes = res;
+    $("monthLabel").textContent = monthName(curKey);
+    document.title = "Coaches · " + monthName(curKey);
+    renderHero(res);
+    renderNotices(res);
+    renderCoaches(res);
+    if (!skipSheet && sheetLive && sheetBuild) sheetBuild();
+  }
+  function isLocked() { return !!(lastRes && lastRes.lock); }
+
+  function renderHero(res) {
+    const hero = $("hero");
+    hero.innerHTML = "";
+    let grand = 0, lessons = 0, hours = 0;
+    const chips = el("div", { class: "hero-chips" });
+    data.coaches.forEach((c, i) => {
+      const t = E.coachTotals(data, curKey, c);
+      grand += t.pay; lessons += t.doneLessons; hours += t.hours;
+      chips.append(el("span", { class: "hchip" }, avatar(c, i), c.name + " " + eur(t.pay)));
+    });
+    put(hero, 
+      el("div", { class: "hero-label", text: "To pay for " + monthName(curKey, true) }),
+      el("div", { class: "hero-amount", text: eur(grand) }),
+      el("div", { class: "hero-meta", text: plural(lessons, "lesson") + " · " + hrs(hours) + (res.lock === "paid" ? " · paid" : "") }),
+      data.coaches.length ? chips : null
+    );
+
+    const newest = E.newestSnapshot(snaps());
+    let dot = "", title, sub, btn = null;
+    if (res.lock === "paid") {
+      dot = "lock"; title = "Paid, frozen";
+      sub = "Marked paid on " + prettyDate(res && data.months[curKey].paid.at.slice(0, 10)) + ". Eversports updates no longer change it.";
+      btn = el("button", { class: "onhero", text: "Unlock", onclick: unlockPaid });
+    } else if (res.lock === "legacy") {
+      dot = "lock"; title = "Logged before the Eversports switch";
+      sub = "Shown exactly as the old weekly slots made it.";
+      btn = el("button", { class: "onhero", text: "Rebuild", onclick: rebuildLegacy });
+    } else if (!res.snap) {
+      dot = "warn"; title = "No Eversports schedule for this month";
+      sub = newest ? "The loaded schedule covers " + fmtRange(newest) + "." : "The Eversports schedule did not load.";
+      btn = el("button", { class: "onhero", text: "Update", onclick: openUpdate });
+    } else {
+      title = "Matches Eversports";
+      sub = "Timetable pulled " + prettyStamp(res.snap.pulledMs);
+      btn = el("button", { class: "onhero", text: "Update", onclick: openUpdate });
+    }
+    put(hero, el("div", { class: "hero-status no-print" },
+      el("div", { class: "hs-text" },
+        el("div", { class: "hs-title" }, el("span", { class: "hs-dot " + dot }), title),
+        el("div", { class: "hs-sub", text: sub })),
+      btn));
+    if (!res.lock && curKey <= THIS_MONTH && data.coaches.length) {
+      put(hero, el("div", { class: "hero-actions no-print" },
+        el("button", { text: "Mark " + monthName(curKey, true) + " as paid", onclick: markPaid })));
     }
   }
 
-  // shared clean-up applied to whatever we loaded, cloud or cache
-  function normalizeLoaded() {
-    if (!data || !Array.isArray(data.coaches) || typeof data.months !== "object") data = defaultData();
-    data.coaches.forEach(normalizeCoach);
-    Object.values(data.months || {}).forEach(mo => {
-      (mo.entries || []).forEach(e => {
-        if (e.type !== "regular") return;
-        const c = data.coaches.find(x => x.id === e.coachId);
-        if (!e.slotId && c && c.slots.length) e.slotId = c.slots[0].id;
-        if (!e.time) {
-          const sl = c ? c.slots.find(x => x.id === e.slotId) : null;
-          if (sl) e.time = sl.start;
-        }
-      });
+  function renderNotices(res) {
+    const box = $("notices");
+    box.innerHTML = "";
+    const snap = res.snap || E.newestSnapshot(snaps());
+    E.breaksIn(snap, curKey).forEach(b => {
+      const title = b.title.replace(/\s*-\s*lessons resume.*$/i, "");
+      box.append(el("div", { class: "notice" }, el("span", { class: "ic", text: "🏖", "aria-hidden": "true" }),
+        el("div", null, el("strong", { text: title }), " · " + prettyDate(b.from) + " – " + prettyDate(b.to) + ". No lessons on Eversports.")));
     });
   }
 
-  // ---------- date helpers ----------
-  function pad2(n) { return String(n).padStart(2, "0"); }
-  function ymd(y, m /*0-based*/, d) { return y + "-" + pad2(m + 1) + "-" + pad2(d); }
-  function monthKey(y, m) { return y + "-" + pad2(m + 1); }
-  function parseMonthKey(key) { const [y, m] = key.split("-").map(Number); return { y, m: m - 1 }; }
-  function monthName(key) {
-    const { y, m } = parseMonthKey(key);
-    return new Date(y, m, 1).toLocaleDateString(undefined, { month: "long", year: "numeric" });
+  function statusOf(e) {
+    if (!e.done) return ["bad", "Cancelled"];
+    if (e.type === "regular" && e.src === "ev" && e.ev && e.ev.gone) return ["warn", "Not on Eversports"];
+    if (e.type === "regular" && e.src !== "ev" && lastRes && lastRes.lock !== "legacy") return ["warn", "Not on Eversports"];
+    if (e.date > TODAY) return ["plan", "Planned"];
+    return ["ok", e.type === "extra" ? "Done" : "Taught"];
   }
-  function dowOf(dateStr) {
-    const [y, m, d] = dateStr.split("-").map(Number);
-    return new Date(y, m - 1, d).getDay();
+  function rowTitle(e) {
+    if (e.type === "extra") return "Extra session";
+    if (e.ev && e.ev.classes && e.ev.classes.length) return e.ev.classes.map(c => shortClass(c.name)).join(" + ");
+    return "Lesson";
   }
-  function prettyDate(dateStr) {
-    const [y, m, d] = dateStr.split("-").map(Number);
-    return new Date(y, m - 1, d).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  function rowSub(e) {
+    const bits = [];
+    if (e.time) bits.push(e.time);
+    if (e.done) bits.push(hrs(Number(e.hours) || 0));
+    else bits.push(cap(e.cancelReason || "cancelled"));
+    if (e.done && e.ev && e.ev.classes && e.ev.classes.length > 1) {
+      const off = e.ev.classes.filter(c => c.cancelled).map(c => shortClass(c.name));
+      if (off.length) bits.push(off.join(", ") + " cancelled");
+    }
+    const sub = el("div", { class: "r-sub" }, bits.join(" · "));
+    if (e.edited) sub.append(" · ", el("span", { class: "ed", text: "changed by you" }));
+    if (e.note) sub.append(" · " + e.note);
+    return sub;
+  }
+  function lessonRow(coach, e) {
+    const [kind, label] = statusOf(e);
+    const d = dateParts(e.date);
+    return el("button", { class: "row" + (e.done ? "" : " cancel") + (e.date === TODAY ? " today" : ""),
+                          onclick: () => (e.type === "extra" ? openExtra : openLesson)(coach.id, e.id),
+                          "aria-label": DOW_LONG[d.getDay()] + " " + prettyDate(e.date) + ", " + rowTitle(e) + ", " + label },
+      el("span", { class: "r-date" }, el("span", { class: "r-dow", text: DOW_SHORT[d.getDay()] }), el("span", { class: "r-day", text: d.getDate() })),
+      el("span", { class: "r-main" }, el("div", { class: "r-title", text: rowTitle(e) }), rowSub(e)),
+      el("span", { class: "chip " + kind, text: label }),
+      chevron());
+  }
+  function chevron() {
+    const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    s.setAttribute("viewBox", "0 0 8 14"); s.setAttribute("class", "chev"); s.setAttribute("aria-hidden", "true");
+    s.innerHTML = '<path d="M1 1l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>';
+    return s;
   }
 
-  // ---------- month state ----------
-  const now = new Date();
-  let curKey = monthKey(now.getFullYear(), now.getMonth());
+  function renderCoaches(res) {
+    const box = $("coaches");
+    box.innerHTML = "";
+    if (!data.coaches.length) {
+      box.append(el("div", { class: "notice" }, el("div", null, "No coaches yet. ", el("a", { href: "#", text: "Add one", onclick: ev => { ev.preventDefault(); openCoaches(); } }))));
+      return;
+    }
+    const locked = !!res.lock;
+    data.coaches.forEach((coach, i) => {
+      const t = E.coachTotals(data, curKey, coach);
+      const linked = !!coach.ev;
+      const evName = linked ? E.trainerName(snaps(), coach.ev) : "";
+      const sub = linked
+        ? eur(coach.rate) + "/h" + (evName && evName.toLowerCase() !== coach.name.toLowerCase() ? " · " + evName + " on Eversports" : "")
+        : eur(coach.rate) + "/h · not linked to Eversports";
+      const sec = el("section", { class: "coach" },
+        el("div", { class: "coach-head" }, avatar(coach, i),
+          el("div", { class: "ch-main" }, el("div", { class: "ch-name", text: coach.name }),
+            el("div", { class: "ch-sub" + (linked ? "" : " warn"), text: sub })),
+          el("div", { class: "ch-pay", text: eur(t.pay) })));
 
-  function ensureMonth(key) {
-    if (!data.months[key]) data.months[key] = { entries: [] };
-    const month = data.months[key];
-    const { y, m } = parseMonthKey(key);
-    const daysInMonth = new Date(y, m + 1, 0).getDate();
-    data.coaches.forEach(c => {
-      c.slots.forEach(sl => {
-        for (let d = 1; d <= daysInMonth; d++) {
-          if (!sl.weekdays.includes(new Date(y, m, d).getDay())) continue;
-          const dateStr = ymd(y, m, d);
-          const exists = month.entries.some(e =>
-            e.type === "regular" && e.coachId === c.id && e.slotId === sl.id && e.date === dateStr);
-          if (!exists) {
-            month.entries.push({
-              id: uid(), date: dateStr, coachId: c.id, slotId: sl.id, type: "regular",
-              time: sl.start, hours: sl.hours, done: true, cancelReason: null, note: ""
-            });
-          }
-        }
-      });
+      const regs = E.entriesFor(data, curKey, coach.id, "regular");
+      const list = el("div", { class: "list" });
+      if (!regs.length) {
+        list.append(el("div", { class: "empty", text:
+          res.lock === "legacy" ? "No lessons logged this month."
+          : !linked ? "Not linked to an Eversports coach yet. Link them in Menu › Coaches & rates."
+          : res.snap ? "No classes for " + coach.name + " on Eversports this month."
+          : "No Eversports schedule for this month." }));
+      }
+      regs.forEach(e => list.append(lessonRow(coach, e)));
+      sec.append(list);
+
+      const extras = E.entriesFor(data, curKey, coach.id, "extra");
+      const xl = el("div", { class: "list" }, el("div", { class: "list-head", text: "Extra sessions" }));
+      extras.forEach(e => xl.append(lessonRow(coach, e)));
+      xl.append(el("button", { class: "addrow no-print", disabled: locked, onclick: () => addExtra(coach.id) }, "+ Add extra session"));
+      sec.append(xl);
+
+      sec.append(el("div", { class: "coach-foot", text:
+        plural(t.doneLessons, "lesson") + " (" + hrs(t.lessonHours) + ")" +
+        (t.extraHours ? " + " + hrs(t.extraHours) + " extra" : "") +
+        " · " + hrs(t.hours) + " × " + eur(coach.rate) +
+        (t.cancelled ? " · " + t.cancelled + " cancelled" : "") }));
+      box.append(sec);
     });
-
-    // If a coach stops working a day, the lessons already generated for it would
-    // otherwise linger and keep being charged. Drop those, but ONLY when they are
-    // still untouched auto-generated rows dated today or later: anything edited
-    // (hours changed, note written, marked cancelled) and anything in the past is
-    // real history and is always kept.
-    const todayStr = ymd(now.getFullYear(), now.getMonth(), now.getDate());
-    month.entries = month.entries.filter(e => {
-      if (e.type !== "regular") return true;
-      if (e.date < todayStr) return true;
-      const c = data.coaches.find(x => x.id === e.coachId);
-      if (!c) return true;
-      const sl = slotById(c, e.slotId);
-      if (sl && sl.weekdays.includes(dowOf(e.date))) return true;
-      const untouched = e.done === true && !e.cancelReason && !e.note &&
-                        (!sl || e.hours === sl.hours);
-      return !untouched;
-    });
   }
 
+  // ------------------------------------------------------ month actions ----
+  function markPaid() {
+    const mo = data.months[curKey];
+    mo.paid = { at: new Date().toISOString() };
+    save(); render();
+    toast(monthName(curKey) + " marked paid. It no longer changes with Eversports.");
+  }
+  function unlockPaid() {
+    if (!confirm("Unlock " + monthName(curKey) + "?\n\nLessons you never changed will follow the Eversports schedule again. Your own changes stay.")) return;
+    delete data.months[curKey].paid;
+    save(); render();
+  }
+  function rebuildLegacy() {
+    if (!confirm("Rebuild " + monthName(curKey) + " from Eversports?\n\nLessons come from the Eversports timetable instead of the old weekly slots. Cancellations, changed hours and notes you made are carried over. The total may change.")) return;
+    data.months[curKey].unlocked = true;
+    const res = E.reconcileMonth(data, curKey, snaps());
+    if (!res.snap) {
+      delete data.months[curKey].unlocked;
+      toast("No Eversports schedule covers this month, so it stays as it was.", true);
+      render(); return;
+    }
+    save(); render();
+    toast(monthName(curKey) + " now follows Eversports.");
+  }
+  function shiftMonth(delta) { curKey = E.shiftKey(curKey, delta); closeSheet(); render(); window.scrollTo(0, 0); }
+
+  // ------------------------------------------------------------ sheets ----
+  let sheetBuild = null, sheetLive = false;
+  function openSheet(title, build, live) {
+    sheetLive = !!live;
+    sheetBuild = () => {
+      const body = $("sheetBody");
+      const top = body.scrollTop;
+      $("sheetTitle").textContent = typeof title === "function" ? title() : title;
+      body.innerHTML = "";
+      build(body);
+      body.scrollTop = top;
+    };
+    sheetBuild();
+    $("sheetBody").scrollTop = 0;
+    $("sheet").classList.add("on");
+    $("scrim").classList.add("on");
+    $("sheet").setAttribute("aria-hidden", "false");
+    setTimeout(() => $("sheetDone").focus({ preventScroll: true }), 50);
+  }
+  function closeSheet() {
+    if (!sheetBuild) return;
+    sheetBuild = null; sheetLive = false;
+    $("sheet").classList.remove("on");
+    $("scrim").classList.remove("on");
+    $("sheet").setAttribute("aria-hidden", "true");
+    if (document.activeElement && $("sheet").contains(document.activeElement)) document.activeElement.blur();
+    setTimeout(() => { if (!sheetBuild) $("sheetBody").innerHTML = ""; }, 360);
+  }
+  $("sheetDone").onclick = closeSheet;
+  $("scrim").onclick = closeSheet;
+  document.addEventListener("keydown", ev => { if (ev.key === "Escape") closeSheet(); });
+
+  function findEntry(id) { const mo = data.months[curKey]; return mo ? mo.entries.find(x => x.id === id) : null; }
   function coachById(id) { return data.coaches.find(c => c.id === id); }
 
-  function entriesFor(key, coachId, type) {
-    const month = data.months[key];
-    if (!month) return [];
-    const coach = data.coaches.find(c => c.id === coachId);
-    const timeOf = e => e.time || (slotById(coach, e.slotId) || {}).start || "";
-    return month.entries
-      .filter(e => e.coachId === coachId && (!type || e.type === type))
-      .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1
-                       : timeOf(a) < timeOf(b) ? -1 : timeOf(a) > timeOf(b) ? 1 : 0));
+  // A lesson follows Eversports again as soon as it matches it again.
+  function refreshEdited(e) {
+    if (e.type !== "regular" || e.src !== "ev" || !e.ev || e.ev.gone) return;
+    const same = e.done === !e.ev.cancelled && Number(e.hours) === Number(e.ev.hours) &&
+                 (e.done || e.cancelReason === E.EV_REASON);
+    e.edited = !same;
   }
 
-  function coachTotals(key, coach) {
-    const all = entriesFor(key, coach.id);
-    let doneLessons = 0, lessonHours = 0, extraHours = 0;
-    all.forEach(e => {
-      if (!e.done) return;
-      const h = Number(e.hours) || 0;
-      if (e.type === "regular") { doneLessons++; lessonHours += h; }
-      else { extraHours += h; }
-    });
-    const hours = lessonHours + extraHours;
-    return { doneLessons, lessonHours, extraHours, hours, pay: hours * (Number(coach.rate) || 0) };
+  function stepper(value, onChange, disabled) {
+    const out = el("output", { text: hrs(value) });
+    const mk = (sym, d, label) => el("button", { type: "button", text: sym, "aria-label": label, disabled,
+      onclick: () => { const v = Math.max(0, Math.round((Number(value) + d) * 100) / 100); onChange(v); } });
+    return el("div", { class: "stepper" }, mk("−", -0.25, "Fewer hours"), out, mk("+", 0.25, "More hours"));
+  }
+  function lockNotice() {
+    if (!lastRes || !lastRes.lock) return null;
+    return el("div", { class: "lockbox", text: lastRes.lock === "paid"
+      ? monthName(curKey) + " is marked paid. Unlock it on the main screen to change it."
+      : "This month is shown as it was logged. Rebuild it from Eversports on the main screen to change it." });
+  }
+  function noteField(e, locked) {
+    return el("div", { class: "field" }, el("label", { for: "noteIn", text: "Note" }),
+      el("input", { id: "noteIn", type: "text", value: e.note || "", placeholder: "Optional", disabled: locked,
+        oninput: ev => { e.note = ev.target.value; save(); },
+        onchange: () => render(true) }));
   }
 
-  function eur(n) { return "€" + (Math.round(n * 100) / 100).toFixed(2); }
-
-  // ---------- rendering ----------
-  const monthLabelEl = document.getElementById("monthLabel");
-  const grandMonthLabelEl = document.getElementById("grandMonthLabel");
-  const grandTotalEl = document.getElementById("grandTotal");
-  const container = document.getElementById("coachesContainer");
-
-  function render() {
-    ensureMonth(curKey);
-    monthLabelEl.textContent = monthName(curKey);
-    grandMonthLabelEl.textContent = monthName(curKey);
-    container.innerHTML = "";
-    let grand = 0;
-
-    data.coaches.forEach(coach => {
-      const t = coachTotals(curKey, coach);
-      grand += t.pay;
-
-      const card = document.createElement("div");
-      card.className = "coach-card";
-
-      const head = document.createElement("div");
-      head.className = "coach-head";
-      head.innerHTML =
-        '<span class="name"></span>' +
-        '<span class="meta"></span>';
-      head.querySelector(".name").textContent = coach.name;
-      head.querySelector(".meta").textContent =
-        eur(coach.rate) + "/h · " + coachScheduleLabel(coach);
-      card.appendChild(head);
-
-      // regular lessons table
-      const table = document.createElement("table");
-      table.className = "lessons";
-      table.innerHTML =
-        "<thead><tr><th>Date</th><th>Status</th><th>Hours</th><th>Note</th></tr></thead><tbody></tbody>";
-      const tbody = table.querySelector("tbody");
-      const regs = entriesFor(curKey, coach.id, "regular");
-      if (regs.length === 0) {
-        const tr = document.createElement("tr");
-        tr.innerHTML = '<td colspan="4" class="muted">No lessons scheduled this month.</td>';
-        tbody.appendChild(tr);
+  function openLesson(coachId, id) {
+    openSheet(() => { const e = findEntry(id); return e ? prettyDate(e.date, true) + (e.time ? " · " + e.time : "") : "Lesson"; }, body => {
+      const e = findEntry(id), coach = coachById(coachId);
+      if (!e || !coach) { closeSheet(); return; }
+      const locked = isLocked();
+      let evLine;
+      if (e.src !== "ev") evLine = "Logged with the old weekly slots, not from Eversports.";
+      else if (e.ev.gone) evLine = "No longer on the Eversports timetable.";
+      else {
+        const off = e.ev.classes.filter(c => c.cancelled).map(c => shortClass(c.name));
+        evLine = e.ev.cancelled ? "Cancelled on Eversports."
+          : off.length ? "On Eversports. " + off.join(", ") + " cancelled, the rest ran."
+          : "On Eversports as planned.";
       }
-      regs.forEach(e => tbody.appendChild(lessonRow(coach, e)));
-      card.appendChild(table);
-
-      // extra sessions
-      const extraWrap = document.createElement("div");
-      extraWrap.className = "extra-section";
-      const h3 = document.createElement("h3");
-      h3.textContent = "Extra / substitution sessions";
-      extraWrap.appendChild(h3);
-      const extras = entriesFor(curKey, coach.id, "extra");
-      if (extras.length === 0) {
-        const none = document.createElement("div");
-        none.className = "muted";
-        none.style.fontSize = ".85rem";
-        none.textContent = "None.";
-        extraWrap.appendChild(none);
+      put(body, 
+        el("div", { class: "sub" }, coach.name + " · " + rowTitle(e)),
+        lockNotice(),
+        el("div", { class: "info" }, el("p", { text: evLine })),
+        el("div", { class: "group-label", text: "Status" }),
+        el("div", { class: "seg" },
+          el("button", { class: e.done ? "on good" : "", text: "Taught", disabled: locked,
+            onclick: () => { e.done = true; e.cancelReason = null; refreshEdited(e); save(); render(); } }),
+          el("button", { class: e.done ? "" : "on bad", text: "Cancelled", disabled: locked,
+            onclick: () => { e.done = false; e.cancelReason = e.cancelReason || (e.ev && e.ev.cancelled ? E.EV_REASON : "coach unavailable"); refreshEdited(e); save(); render(); } })));
+      if (!e.done) {
+        const reasons = E.REASONS.filter(r => r !== E.EV_REASON || (e.ev && e.ev.cancelled) || e.cancelReason === E.EV_REASON);
+        put(body, el("div", { class: "chips" }, reasons.map(r => el("button", { class: "pick" + (e.cancelReason === r ? " on" : ""), text: cap(r), disabled: locked,
+          onclick: () => { e.cancelReason = r; refreshEdited(e); save(); render(); } }))));
+      } else {
+        put(body, el("div", { class: "group-label", text: "Paid hours" }),
+          el("div", { class: "field" }, el("label", { text: "Hours" }),
+            stepper(e.hours, v => { e.hours = v; refreshEdited(e); save(); render(); }, locked)));
       }
-      extras.forEach(e => extraWrap.appendChild(extraRow(coach, e)));
-      const addBtn = document.createElement("button");
-      addBtn.textContent = "+ Add extra session";
-      addBtn.className = "no-print";
-      addBtn.style.marginTop = "8px";
-      addBtn.onclick = () => {
-        const { y, m } = parseMonthKey(curKey);
-        const today = new Date();
-        const sameMonth = (today.getFullYear() === y && today.getMonth() === m);
-        const dateStr = sameMonth ? ymd(y, m, today.getDate()) : ymd(y, m, 1);
-        data.months[curKey].entries.push({
-          id: uid(), date: dateStr, coachId: coach.id, type: "extra",
-          hours: 1, done: true, cancelReason: null, note: ""
-        });
-        save(); render();
-      };
-      extraWrap.appendChild(addBtn);
-      card.appendChild(extraWrap);
-
-      // footer
-      const foot = document.createElement("div");
-      foot.className = "coach-foot";
-      const left = document.createElement("div");
-      left.className = "muted";
-      left.textContent =
-        t.doneLessons + " lesson" + (t.doneLessons === 1 ? "" : "s") +
-        " (" + t.lessonHours + "h)" +
-        (t.extraHours ? " + " + t.extraHours + "h extra" : "") +
-        " · " + t.hours + "h × " + eur(coach.rate);
-      const right = document.createElement("div");
-      right.className = "pay";
-      right.textContent = eur(t.pay);
-      foot.appendChild(left); foot.appendChild(right);
-      card.appendChild(foot);
-
-      container.appendChild(card);
-    });
-
-    grandTotalEl.textContent = eur(grand);
+      put(body, el("div", { class: "group-label", text: "Note" }), noteField(e, locked));
+      if (!locked && e.src === "ev" && e.edited && !e.ev.gone) {
+        put(body, el("button", { class: "btn", text: "Use the Eversports status again", onclick: () => {
+          E.applyExpected(e, e.ev); e.edited = false; save(); render(); toast("Back in line with Eversports."); } }));
+      }
+      const deletable = !locked && ((e.src === "ev" && e.ev.gone) || (e.src !== "ev" && lastRes.lock !== "legacy"));
+      if (deletable) {
+        put(body, el("button", { class: "btn danger", text: "Delete this lesson", onclick: () => {
+          if (!confirm("Delete " + coach.name + "'s lesson on " + prettyDate(e.date, true) + "? It is not on Eversports. This cannot be undone.")) return;
+          const mo = data.months[curKey]; mo.entries = mo.entries.filter(x => x.id !== e.id);
+          closeSheet(); save(); render(); } }));
+      }
+    }, true);
   }
 
-  function lessonRow(coach, e) {
-    const tr = document.createElement("tr");
-    if (!e.done) tr.classList.add("row-dim");
-
-    // date
-    const tdDate = document.createElement("td");
-    tdDate.className = "date-cell";
-    tdDate.setAttribute("data-label", "Date");
-    tdDate.innerHTML = '<strong></strong><span class="dow"></span>';
-    tdDate.querySelector("strong").textContent = prettyDate(e.date);
-    const slot = slotById(coach, e.slotId);
-    const showTime = e.time && (coach.slots.length > 1 || !slot);
-    tdDate.querySelector(".dow").textContent =
-      DOW_SHORT[dowOf(e.date)] + (showTime ? " " + e.time : "");
-    tr.appendChild(tdDate);
-
-    // status
-    const tdStatus = document.createElement("td");
-    tdStatus.setAttribute("data-label", "Status");
-    const toggle = document.createElement("span");
-    toggle.className = "status-toggle no-print";
-    const bDone = document.createElement("button");
-    bDone.textContent = "Done";
-    const bCancel = document.createElement("button");
-    bCancel.textContent = "Cancelled";
-    if (e.done) bDone.classList.add("on-good"); else bCancel.classList.add("on-bad");
-    bDone.onclick = () => { e.done = true; e.cancelReason = null; save(); render(); };
-    bCancel.onclick = () => { e.done = false; if (!e.cancelReason) e.cancelReason = REASONS[0]; save(); render(); };
-    toggle.appendChild(bDone); toggle.appendChild(bCancel);
-    tdStatus.appendChild(toggle);
-    if (!e.done) {
-      const sel = document.createElement("select");
-      sel.className = "reason-sel";
-      sel.style.marginLeft = "8px";
-      REASONS.forEach(r => {
-        const o = document.createElement("option");
-        o.value = r; o.textContent = r;
-        if (e.cancelReason === r) o.selected = true;
-        sel.appendChild(o);
-      });
-      sel.onchange = () => { e.cancelReason = sel.value; save(); };
-      tdStatus.appendChild(sel);
-    }
-    // print-only text (shown only when printing, where buttons are hidden)
-    const printSpan = document.createElement("span");
-    printSpan.className = "print-only";
-    printSpan.textContent = e.done ? "✓ done" : ("✕ cancelled — " + (e.cancelReason || "other"));
-    tdStatus.appendChild(printSpan);
-    tr.appendChild(tdStatus);
-
-    // hours
-    const tdHours = document.createElement("td");
-    tdHours.setAttribute("data-label", "Hours");
-    if (e.done) {
-      const inp = document.createElement("input");
-      inp.type = "number"; inp.min = "0"; inp.step = "0.25"; inp.value = e.hours;
-      inp.onchange = () => {
-        let v = parseFloat(inp.value);
-        if (isNaN(v) || v < 0) v = 0;
-        e.hours = v; inp.value = v; save(); render();
-      };
-      tdHours.appendChild(inp);
-      const u = document.createElement("span"); u.className = "muted"; u.style.marginLeft = "4px"; u.textContent = "h";
-      tdHours.appendChild(u);
-    } else {
-      tdHours.innerHTML = '<span class="muted">—</span>';
-    }
-    tr.appendChild(tdHours);
-
-    // note
-    const tdNote = document.createElement("td");
-    tdNote.setAttribute("data-label", "Note");
-    const note = document.createElement("input");
-    note.type = "text"; note.className = "note"; note.placeholder = "—"; note.value = e.note || "";
-    note.onchange = () => { e.note = note.value; save(); };
-    tdNote.appendChild(note);
-
-    // Only offer delete on a row the schedule no longer covers. Deleting a lesson
-    // the slot still generates would regenerate it on the next render, so the
-    // button would do nothing. To drop a scheduled lesson, mark it Cancelled.
-    const orphan = !slot || !slot.weekdays.includes(dowOf(e.date));
-    if (orphan) {
-      const del = document.createElement("button");
-      del.className = "ghost row-del no-print";
-      del.textContent = "\u2715";
-      del.title = "Delete this leftover lesson";
-      del.onclick = () => {
-        const when = prettyDate(e.date) + (e.time ? " at " + e.time : "");
-        if (!confirm("Delete " + coach.name + "'s lesson on " + when + "?\n\nThis one is left over from a schedule you have since changed. It cannot be undone.")) return;
-        const mo = data.months[curKey];
-        mo.entries = mo.entries.filter(x => x.id !== e.id);
-        save(); render();
-      };
-      tdNote.appendChild(del);
-    }
-    tr.appendChild(tdNote);
-
-    return tr;
+  function addExtra(coachId) {
+    if (isLocked()) return;
+    const { y, m } = E.parseMonthKey(curKey);
+    const date = curKey === THIS_MONTH ? TODAY : E.ymd(y, m, 1);
+    const e = { id: E.uid(), date, coachId, type: "extra", hours: 1, done: true, cancelReason: null, note: "" };
+    data.months[curKey].entries.push(e);
+    save(); render();
+    openExtra(coachId, e.id);
+  }
+  function openExtra(coachId, id) {
+    openSheet("Extra session", body => {
+      const e = findEntry(id), coach = coachById(coachId);
+      if (!e || !coach) { closeSheet(); return; }
+      const locked = isLocked();
+      const { y, m } = E.parseMonthKey(curKey);
+      put(body, 
+        el("div", { class: "sub", text: coach.name + " · a private, a cover or anything not on the timetable" }),
+        lockNotice(),
+        el("div", { class: "field" }, el("label", { for: "xDate", text: "Date" }),
+          el("input", { id: "xDate", type: "date", value: e.date, min: E.ymd(y, m, 1), max: E.monthLast(curKey), disabled: locked,
+            onchange: ev => { if (!ev.target.value) { ev.target.value = e.date; return; } e.date = ev.target.value; save(); render(); } })),
+        el("div", { class: "field" }, el("label", { text: "Hours" }),
+          stepper(e.hours, v => { e.hours = v; save(); render(); }, locked)),
+        el("div", { class: "group-label", text: "Note" }), noteField(e, locked));
+      if (!locked) put(body, el("button", { class: "btn danger", text: "Remove extra session", onclick: () => {
+        const mo = data.months[curKey]; mo.entries = mo.entries.filter(x => x.id !== e.id);
+        closeSheet(); save(); render(); } }));
+    }, true);
   }
 
-  function extraRow(coach, e) {
-    const row = document.createElement("div");
-    row.className = "extra-row";
-
-    const dWrap = document.createElement("span");
-    dWrap.innerHTML = '<span class="lbl">Date </span>';
-    const dInp = document.createElement("input");
-    dInp.type = "date"; dInp.value = e.date;
-    const { y, m } = parseMonthKey(curKey);
-    dInp.min = ymd(y, m, 1);
-    dInp.max = ymd(y, m, new Date(y, m + 1, 0).getDate());
-    dInp.onchange = () => {
-      if (!dInp.value) { dInp.value = e.date; return; }
-      e.date = dInp.value; save(); render();
-    };
-    dWrap.appendChild(dInp);
-    const dow = document.createElement("span");
-    dow.className = "lbl"; dow.style.marginLeft = "4px";
-    dow.textContent = DOW_SHORT[dowOf(e.date)];
-    dWrap.appendChild(dow);
-    row.appendChild(dWrap);
-
-    const hWrap = document.createElement("span");
-    hWrap.innerHTML = '<span class="lbl">Hours </span>';
-    const hInp = document.createElement("input");
-    hInp.type = "number"; hInp.min = "0"; hInp.step = "0.25"; hInp.value = e.hours;
-    hInp.onchange = () => {
-      let v = parseFloat(hInp.value);
-      if (isNaN(v) || v < 0) v = 0;
-      e.hours = v; hInp.value = v; save(); render();
-    };
-    hWrap.appendChild(hInp);
-    row.appendChild(hWrap);
-
-    const nWrap = document.createElement("span");
-    nWrap.style.flex = "1";
-    nWrap.innerHTML = '<span class="lbl">Note </span>';
-    const nInp = document.createElement("input");
-    nInp.type = "text"; nInp.placeholder = "e.g. covered Thursday class";
-    nInp.value = e.note || "";
-    nInp.style.minWidth = "140px";
-    nInp.onchange = () => { e.note = nInp.value; save(); };
-    nWrap.appendChild(nInp);
-    row.appendChild(nWrap);
-
-    const del = document.createElement("button");
-    del.className = "ghost no-print";
-    del.textContent = "✕";
-    del.title = "Remove this extra session";
-    del.onclick = () => {
-      const arr = data.months[curKey].entries;
-      const i = arr.indexOf(e);
-      if (i >= 0) arr.splice(i, 1);
-      save(); render();
-    };
-    row.appendChild(del);
-
-    return row;
+  // ------------------------------------------------------------- menu ----
+  function menuRow(icon, color, title, sub, onclick) {
+    return el("button", { class: "row", onclick },
+      el("span", { class: "ico", style: "background:" + color, text: icon, "aria-hidden": "true" }),
+      el("span", { class: "r-main" }, el("div", { class: "r-title", text: title }), sub ? el("div", { class: "r-sub", text: sub }) : null),
+      chevron());
   }
-
-  // ---------- settings ----------
-  const settingsPanel = document.getElementById("settingsPanel");
-  const settingsRows = document.getElementById("settingsRows");
-
-  function renderSettings() {
-    settingsRows.innerHTML = "";
-    data.coaches.forEach(coach => {
-      const box = document.createElement("div");
-      box.className = "coach-edit";
-
-      // --- name, rate, remove coach ---
-      const top = document.createElement("div");
-      top.className = "coach-edit-top";
-
-      const nLbl = document.createElement("span"); nLbl.className = "lbl"; nLbl.textContent = "Name";
-      const nIn = document.createElement("input");
-      nIn.type = "text"; nIn.className = "cname"; nIn.value = coach.name;
-      nIn.onchange = () => { coach.name = nIn.value.trim() || "Coach"; nIn.value = coach.name; save(); render(); };
-
-      const rLbl = document.createElement("span"); rLbl.className = "lbl"; rLbl.textContent = "Rate €/h";
-      const rIn = document.createElement("input");
-      rIn.type = "number"; rIn.className = "crate"; rIn.min = "0"; rIn.step = "0.5"; rIn.value = coach.rate;
-      rIn.onchange = () => { let v = parseFloat(rIn.value); if (isNaN(v) || v < 0) v = 0; coach.rate = v; rIn.value = v; save(); render(); };
-
-      const del = document.createElement("button");
-      del.className = "ghost"; del.textContent = "✕ remove coach";
-      del.style.marginLeft = "auto";
-      del.onclick = () => {
-        if (!confirm("Remove " + coach.name + "? Their logged lessons in all months will also be removed.")) return;
-        data.coaches = data.coaches.filter(c => c.id !== coach.id);
-        Object.values(data.months).forEach(mo => { mo.entries = mo.entries.filter(en => en.coachId !== coach.id); });
-        save(); renderSettings(); render();
-      };
-      top.append(nLbl, nIn, rLbl, rIn, del);
-      box.appendChild(top);
-
-      // --- one editable row per weekly slot ---
-      coach.slots.forEach(sl => {
-        const row = document.createElement("div");
-        row.className = "slot-edit";
-
-        const dWrap = document.createElement("div");
-        dWrap.className = "dow-picker";
-        DOW_SHORT.forEach((name, idx) => {
-          const lab = document.createElement("label");
-          const cb = document.createElement("input");
-          cb.type = "checkbox";
-          cb.checked = sl.weekdays.includes(idx);
-          cb.onchange = () => {
-            const set = new Set(sl.weekdays);
-            cb.checked ? set.add(idx) : set.delete(idx);
-            sl.weekdays = [...set].sort();
-            // no renderSettings() here: rebuilding would detach the checkbox
-            // mid-click and drop focus. The box shows its own state.
-            save(); render();
-          };
-          lab.appendChild(cb);
-          lab.appendChild(document.createTextNode(name));
-          dWrap.appendChild(lab);
-        });
-        row.appendChild(dWrap);
-
-        const sIn = document.createElement("input");
-        sIn.type = "time"; sIn.className = "ctime"; sIn.value = sl.start;
-        sIn.onchange = () => {
-          const old = sl.start;
-          sl.start = sIn.value || sl.start; sIn.value = sl.start;
-          // keep untouched future lessons in step with the slot they came from
-          const todayStr = ymd(now.getFullYear(), now.getMonth(), now.getDate());
-          Object.values(data.months).forEach(mo => mo.entries.forEach(en => {
-            if (en.slotId === sl.id && en.date >= todayStr && en.time === old) en.time = sl.start;
-          }));
-          save(); render();
-        };
-
-        const dash = document.createElement("span"); dash.className = "lbl"; dash.textContent = "to";
-
-        const eIn = document.createElement("input");
-        eIn.type = "time"; eIn.className = "ctime"; eIn.value = sl.end;
-        eIn.onchange = () => { sl.end = eIn.value || sl.end; eIn.value = sl.end; save(); render(); };
-
-        const hLbl = document.createElement("span"); hLbl.className = "lbl"; hLbl.textContent = "hrs";
-        const hIn = document.createElement("input");
-        hIn.type = "number"; hIn.style.width = "60px"; hIn.min = "0"; hIn.step = "0.25"; hIn.value = sl.hours;
-        hIn.onchange = () => { let v = parseFloat(hIn.value); if (isNaN(v) || v <= 0) v = 1; sl.hours = v; hIn.value = v; save(); render(); };
-
-        const sDel = document.createElement("button");
-        sDel.className = "ghost"; sDel.textContent = "✕";
-        sDel.title = "Remove this slot";
-        sDel.style.marginLeft = "auto";
-        sDel.onclick = () => {
-          if (coach.slots.length === 1) {
-            alert("A coach needs at least one slot. Remove the coach instead, or change the days on this one.");
-            return;
-          }
-          if (!confirm("Remove the " + slotLabel(sl) + " slot? Lessons already logged for it in past months are kept.")) return;
-          coach.slots = coach.slots.filter(x => x.id !== sl.id);
-          save(); renderSettings(); render();
-        };
-
-        row.append(sIn, dash, eIn, hLbl, hIn, sDel);
-        box.appendChild(row);
-      });
-
-      const acts = document.createElement("div");
-      acts.className = "slot-actions";
-      const addSlot = document.createElement("button");
-      addSlot.textContent = "+ Add slot";
-      addSlot.onclick = () => {
-        const last = coach.slots[coach.slots.length - 1];
-        coach.slots.push({
-          id: uid(),
-          weekdays: [],          // no days on purpose: nothing is generated until
-                                 // a day is ticked, so adding a slot can never
-                                 // quietly create lessons on a day already worked
-          start: last ? last.end : "18:00",
-          end: last ? addHour(last.end) : "19:00",
-          hours: last ? last.hours : 1
-        });
-        normalizeCoach(coach);
-        save(); renderSettings(); render();
-      };
-      acts.appendChild(addSlot);
-      box.appendChild(acts);
-
-      settingsRows.appendChild(box);
+  function openMenu() {
+    openSheet("Menu", body => {
+      const newest = E.newestSnapshot(snaps());
+      const list = el("div", { class: "list menu" },
+        menuRow("👥", "#0f766e", "Coaches & rates", data.coaches.map(c => c.name).join(", ") || "None yet", openCoaches),
+        menuRow("↻", "#0284c7", "Update from Eversports", newest ? "Pulled " + prettyStamp(newest.pulledMs) : "Not loaded", openUpdate),
+        menuRow("€", "#15803d", "Payout summary & CSV", monthName(curKey), openPayout),
+        menuRow("⎙", "#64748b", "Print " + monthName(curKey, true), null, () => { closeSheet(); setTimeout(() => window.print(), 380); }));
+      put(body, list);
+      if (sb) put(body, el("button", { class: "btn", text: "Sign out", onclick: signOut }));
+      put(body, el("p", { class: "foot", id: "menuNote", text: $("storageNote").textContent }));
     });
   }
 
-  document.getElementById("settingsBtn").onclick = () => {
-    const open = settingsPanel.classList.toggle("hidden") === false;
-    if (open) renderSettings();
-  };
-  document.getElementById("closeSettingsBtn").onclick = () => { settingsPanel.classList.add("hidden"); };
-  document.getElementById("addCoachBtn").onclick = () => {
-    data.coaches.push(normalizeCoach({ id: uid(), name: "New coach", rate: 30, slots: [
-      { id: uid(), weekdays: [1], start: "18:00", end: "19:00", hours: 1 }
-    ] }));
-    save(); renderSettings(); render();
-  };
-  document.getElementById("resetAllBtn").onclick = () => {
-    if (!confirm("Erase ALL data (coaches and every month)? This cannot be undone.")) return;
+  function openCoaches() {
+    openSheet("Coaches & rates", body => {
+      const trainers = E.allTrainers(snaps());
+      put(body, el("div", { class: "sub", text: "Each coach's lessons come from the Eversports coach linked here. Rates apply to every month that is not marked paid." }));
+      data.coaches.forEach((c, i) => {
+        const sel = el("select", { id: "ev-" + c.id, onchange: ev => { c.ev = ev.target.value || null; save(); render(); } },
+          el("option", { value: "", text: "Not on Eversports" }),
+          trainers.map(t => el("option", { value: t.id, text: t.name || "(no name)", selected: c.ev === t.id })));
+        if (c.ev && !trainers.some(t => t.id === c.ev)) sel.append(el("option", { value: c.ev, text: "Unknown coach", selected: true }));
+        put(body, el("div", { class: "coachcard" },
+          el("div", { class: "cc-head" }, avatar(c, i), el("strong", { text: c.name }),
+            el("button", { class: "linkbtn", text: "Remove", onclick: () => removeCoach(c) })),
+          el("div", { class: "field" }, el("label", { for: "nm-" + c.id, text: "Name" }),
+            el("input", { id: "nm-" + c.id, type: "text", value: c.name, autocomplete: "off",
+              oninput: ev => { c.name = ev.target.value.trim() || "Coach"; save(); render(); },
+              onchange: ev => { ev.target.value = c.name; } })),
+          el("div", { class: "field" }, el("label", { for: "rt-" + c.id, text: "Rate €/h" }),
+            el("input", { id: "rt-" + c.id, type: "number", inputMode: "decimal", min: "0", step: "0.5", value: c.rate,
+              oninput: ev => { const v = parseFloat(ev.target.value); if (!isNaN(v) && v >= 0) { c.rate = v; save(); render(); } },
+              onchange: ev => { ev.target.value = c.rate; } })),
+          el("div", { class: "field" }, el("label", { for: "ev-" + c.id, text: "Eversports" }), sel)));
+      });
+      put(body, el("button", { class: "btn", text: "+ Add coach", onclick: () => {
+        data.coaches.push({ id: E.uid(), name: "New coach", rate: 30, slots: [], ev: null });
+        save(); render(); sheetBuild();
+        const last = data.coaches[data.coaches.length - 1];
+        setTimeout(() => { const n = $("nm-" + last.id); if (n) { n.focus(); n.select(); } }, 30);
+      } }));
+      put(body, el("div", { class: "group-label", text: "Danger zone" }),
+        el("button", { class: "btn danger", text: "Erase all data", onclick: eraseAll }));
+    });
+  }
+  function removeCoach(c) {
+    if (!confirm("Remove " + c.name + "?\n\nTheir lessons in every month, paid ones included, are removed too. This cannot be undone.")) return;
+    data.coaches = data.coaches.filter(x => x.id !== c.id);
+    Object.values(data.months).forEach(mo => { mo.entries = mo.entries.filter(en => en.coachId !== c.id); });
+    save(); render(); sheetBuild();
+  }
+  function eraseAll() {
+    if (!confirm("Erase ALL data: coaches, rates and every month? This cannot be undone.")) return;
     if (!confirm("Really erase everything?")) return;
     localStorage.removeItem(LS_KEY);
-    data = defaultData(); save();
-    settingsPanel.classList.add("hidden");
-    render();
-  };
-
-  // ---------- month navigation ----------
-  function shiftMonth(delta) {
-    const { y, m } = parseMonthKey(curKey);
-    const d = new Date(y, m + delta, 1);
-    curKey = monthKey(d.getFullYear(), d.getMonth());
-    render();
+    data = defaultData(); afterLoad(false); save();
+    closeSheet(); render();
   }
-  document.getElementById("prevMonth").onclick = () => shiftMonth(-1);
-  document.getElementById("nextMonth").onclick = () => shiftMonth(1);
-  document.getElementById("todayBtn").onclick = () => {
-    const t = new Date(); curKey = monthKey(t.getFullYear(), t.getMonth()); render();
-  };
-  document.getElementById("printBtn").onclick = () => window.print();
 
-  // ---------- export ----------
-  document.getElementById("exportBtn").onclick = () => {
-    ensureMonth(curKey);
-    const label = monthName(curKey);
-    const rows = [["Coach", "Type", "Date", "Weekday", "Time", "Status", "Reason", "Hours", "Rate", "Pay", "Note"]];
-    let grand = 0;
-    let textLines = ["Coaches payout — " + label, ""];
-    data.coaches.forEach(coach => {
-      const all = entriesFor(curKey, coach.id);
-      all.forEach(e => {
-        const status = e.done ? "done" : "cancelled";
-        const reason = e.done ? "" : (e.cancelReason || "");
-        const hours = e.done ? (Number(e.hours) || 0) : 0;
-        const pay = hours * (Number(coach.rate) || 0);
-        const slot = slotById(coach, e.slotId);
-        rows.push([
-          coach.name, e.type, e.date, DOW[dowOf(e.date)],
-          e.time || (slot ? slot.start : ""), status, reason,
-          String(hours), String(coach.rate), pay.toFixed(2), (e.note || "")
-        ]);
-      });
-      const t = coachTotals(curKey, coach);
-      grand += t.pay;
-      textLines.push(
-        coach.name + ": " + t.doneLessons + " lesson(s), " + t.hours + "h total → " + eur(t.pay)
-      );
-    });
-    textLines.push("", "GRAND TOTAL: " + eur(grand));
-    rows.push([]);
-    rows.push(["", "", "", "", "", "", "", "", "", "GRAND TOTAL", eur(grand)]);
-
-    // CSV download
-    const csv = rows.map(r => r.map(cell => {
-      const s = String(cell == null ? "" : cell);
-      return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
-    }).join(",")).join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "coaches-" + curKey + ".csv";
-    document.body.appendChild(a); a.click(); document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-
-    // copy text summary
-    const summary = textLines.join("\n");
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(summary).then(
-        () => alert("CSV downloaded.\nA text summary was copied to your clipboard:\n\n" + summary),
-        () => alert("CSV downloaded.\n\n" + summary)
-      );
-    } else {
-      alert("CSV downloaded.\n\n" + summary);
+  let pullCode = null;
+  async function bookmarkletHref() {
+    if (!pullCode) {
+      try { const r = await fetch("pull-eversports.js", { cache: "no-cache" }); if (r.ok) pullCode = await r.text(); } catch (e) {}
     }
-  };
+    if (!pullCode) return null;
+    const app = location.origin + location.pathname;
+    return "javascript:" + encodeURIComponent(pullCode.replace("__APP__", app));
+  }
+  function openUpdate() {
+    openSheet("Update from Eversports", body => {
+      const newest = E.newestSnapshot(snaps());
+      const link = el("a", { class: "bm", href: "#", draggable: "true", text: "↻ Coaches: pull Eversports",
+        onclick: ev => { ev.preventDefault(); toast("Drag this button to your bookmarks bar, then click it on the Eversports page."); } });
+      bookmarkletHref().then(h => { if (h) { link.href = h; link.onclick = null; } });
+      put(body, 
+        el("div", { class: "info" },
+          el("p", { text: "Lessons come from your Eversports class timetable: who teaches which class on which date, and what was cancelled." }),
+          el("p", null, el("strong", { text: "In use now: " }),
+            newest ? "pulled " + prettyStamp(newest.pulledMs) + ", " + plural(newest.sessions.length, "class") + ", " + fmtRange(newest) + "." : "nothing loaded.")),
+        el("div", { class: "group-label", text: "Pull a fresh copy (laptop, once a week or before paying)" }),
+        el("div", { class: "info" }, el("ol", null,
+          el("li", null, "Drag this button to your bookmarks bar (once):", el("br"), link),
+          el("li", null, "Open your ", el("a", { href: EVERSPORTS_PAGE, target: "_blank", rel: "noopener", text: "classes page on Eversports" }), "."),
+          el("li", { text: "Click the bookmark. The tracker opens with the new timetable and syncs it to your phone." }))),
+        el("div", { class: "group-label", text: "What a fresh pull changes" }),
+        el("div", { class: "info" },
+          el("p", { text: "Only lessons you never changed, in months not marked paid. Your own changes, extra sessions and paid months stay exactly as they are." })));
+    });
+  }
 
-  // ---------- boot ----------
-  const gate    = document.getElementById("loginGate");
-  const loginEl = document.getElementById("loginForm");
-  const errEl   = document.getElementById("loginErr");
-  const msgEl   = document.getElementById("loginMsg");
+  function openPayout() {
+    openSheet("Payout · " + monthName(curKey), body => {
+      const { rows, lines, grand } = E.exportRows(data, curKey);
+      const tbl = el("table", { class: "paytable" });
+      lines.forEach(l => tbl.append(el("tr", null,
+        el("td", null, l.name, el("span", { class: "muted", text: plural(l.lessons, "lesson") + " · " + hrs(l.hours) + (l.extra ? " incl. " + hrs(l.extra) + " extra" : "") })),
+        el("td", { class: "r", text: eur(l.pay) }))));
+      tbl.append(el("tr", { class: "total" }, el("td", { text: "Total" }), el("td", { class: "r", text: eur(grand) })));
+      const summary = ["Coaches payout, " + monthName(curKey), ""]
+        .concat(lines.map(l => l.name + ": " + plural(l.lessons, "lesson") + ", " + hrs(l.hours) + " → " + eur(l.pay)))
+        .concat(["", "Total: " + eur(grand)]).join("\n");
+      put(body, lockNotice() && lastRes.lock === "paid" ? el("div", { class: "sub", text: "Marked paid on " + prettyDate(data.months[curKey].paid.at.slice(0, 10)) + "." }) : null,
+        el("div", { class: "list" }, tbl),
+        el("button", { class: "btn primary", text: "Download CSV", onclick: () => {
+          const blob = new Blob([E.toCSV(rows)], { type: "text/csv;charset=utf-8" });
+          const url = URL.createObjectURL(blob);
+          const a = el("a", { href: url, download: "coaches-" + curKey + ".csv" });
+          document.put(body, a); a.click(); a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+        } }),
+        el("div", { class: "btnrow" },
+          navigator.share ? el("button", { class: "btn", text: "Share", onclick: () => navigator.share({ title: "Coaches payout", text: summary }).catch(() => {}) }) : null,
+          el("button", { class: "btn", text: "Copy text", onclick: () => {
+            (navigator.clipboard ? navigator.clipboard.writeText(summary) : Promise.reject())
+              .then(() => toast("Payout text copied."), () => toast("Copying is blocked here. Use Download CSV instead.", true));
+          } })));
+    });
+  }
 
+  // ------------------------------------------------------------- boot ----
+  $("prevMonth").onclick = () => shiftMonth(-1);
+  $("nextMonth").onclick = () => shiftMonth(1);
+  $("monthBtn").onclick = () => { if (curKey !== THIS_MONTH) { curKey = THIS_MONTH; render(); window.scrollTo(0, 0); } };
+  $("menuBtn").onclick = openMenu;
+
+  const gate = $("loginGate"), loginEl = $("loginForm"), errEl = $("loginErr"), msgEl = $("loginMsg");
   function showError(m) { errEl.textContent = m; errEl.classList.remove("hidden"); }
   function showGate(on) {
     gate.classList.toggle("hidden", !on);
-    if (on) {
-      setSync("signed out");
-      storageNote("Sign in to load and sync your lessons.");
-    }
+    if (on) { setSync("Signed out", "bad"); storageNote("Sign in to load and sync your lessons."); }
   }
-
-  // Offline or misconfigured: fall back to the local copy so the app still opens.
-  function storageNote(text) {
-    const el = document.getElementById("storageNote");
-    if (el) el.innerHTML = text;
-  }
+  function storageNote(text) { $("storageNote").textContent = text; const m = $("menuNote"); if (m) m.textContent = text; }
 
   function runOffline(why) {
     sb = null;
     loadCache();
+    afterLoad(true);
+    cacheLocally();
     showGate(false);
     render();
-    setSync(why, true);
+    setSync(why === "local only" ? "This device only" : "Offline", "bad");
     storageNote(why === "local only"
-      ? "<strong>Not syncing.</strong> The online library did not load, so this is saving to this browser only. Reload while online to sync."
-      : "<strong>Offline.</strong> Saving to this browser only. Changes made now are NOT uploaded. Use <strong>Export</strong> to keep a copy.");
+      ? "Not syncing: the online library did not load, so changes are saved on this device only. Reload while online to sync."
+      : "Offline: saving on this device only. Changes made now are NOT uploaded. Use Payout summary › Download CSV to keep a copy.");
   }
 
-  // First sign-in on a device that already has months of data: push it up rather
-  // than letting an empty cloud document overwrite it.
+  // First sign-in on a device that already has months of data: push it up
+  // rather than letting an empty cloud document overwrite it.
   async function firstSyncFrom(localHadData) {
-    const { data: row, error } = await sb.from("ct_state")
-      .select("doc, updated_at").eq("id", "singleton").single();
+    const { data: row, error } = await sb.from("ct_state").select("doc, updated_at").eq("id", "singleton").single();
     if (error) throw error;
     seenAt = row.updated_at;
     const cloud = row.doc || {};
     const cloudEmpty = !Array.isArray(cloud.coaches) || cloud.coaches.length === 0;
-
     if (cloudEmpty && localHadData) {
       const n = Object.keys(data.months || {}).length;
-      if (confirm("This device has " + data.coaches.length + " coach(es) and " + n +
-                  " month(s) saved locally, and the online copy is empty.\n\n" +
-                  "Upload this device's data and start syncing from it?")) {
+      if (confirm("This device has " + data.coaches.length + " coach(es) and " + n + " month(s) saved, and the online copy is empty.\n\nUpload this device's data and sync from it?")) {
+        afterLoad(true);
         await push();
-        setSync("uploaded");
+        setSync("Uploaded");
         storageNote("Uploaded from this device. Synced to your Supabase account from now on.");
         render();
         return;
       }
     }
     data = cloudEmpty ? (localHadData ? data : defaultData()) : cloud;
-    normalizeLoaded();
+    const mustSave = afterLoad(true);
     cacheLocally();
     render();
-    setSync("synced");
-    storageNote("Synced to your Supabase account. The same data shows on every device you sign in on.");
+    setSync("Synced");
+    storageNote("Synced to your Supabase account. Every device you sign in on shows the same data.");
+    if (mustSave) save();
   }
 
   async function start(session) {
+    const who = session && session.user ? session.user.id : "?";
+    if (startedFor === who) return;           // auth reports the same session twice on load
+    startedFor = who;
     showGate(false);
-    setSync("loading…");
+    setSync("Loading…", "busy");
     try {
       await firstSyncFrom(hadLocal);
     } catch (e) {
       console.warn(e);
-      // Signed in but the read failed: RLS not set up, or the project is paused.
       const m = String(e && e.message || e);
       if (/JSON object requested|0 rows|single/i.test(m)) {
+        startedFor = null;
         showGate(true);
         showError("Signed in, but this account is not in ct_owners yet, so it cannot see the data. Add your user id in the SQL editor, then reload.");
         await sb.auth.signOut();
@@ -1029,73 +1125,59 @@
       }
     }
   }
+  async function signOut() {
+    closeSheet();
+    clearTimeout(pushTimer);
+    if (sb) await sb.auth.signOut();
+    seenAt = null; startedFor = null;
+    showGate(true);
+    msgEl.textContent = "Signed out. Sign in to load your lessons.";
+  }
 
-  const hadLocal = loadCache();   // parse the cache first so we can offer to upload it
-  render();                       // paint something immediately
-
-  // The library comes from a CDN. On a flaky mobile connection that request can
-  // fail, and without this the app would quietly run local-only and look exactly
-  // like the old version. Try a second host before giving up.
+  // The library comes from a CDN. On a flaky phone connection that request can
+  // fail, so try a second host before giving up and running on this device only.
   function ensureSupabase() {
     if (window.supabase) return Promise.resolve(true);
     return new Promise(resolve => {
       const alt = document.createElement("script");
       alt.src = "https://unpkg.com/@supabase/supabase-js@2.45.4/dist/umd/supabase.js";
-      alt.onload  = () => resolve(!!window.supabase);
+      alt.onload = () => resolve(!!window.supabase);
       alt.onerror = () => resolve(false);
       setTimeout(() => resolve(!!window.supabase), 8000);
       document.head.appendChild(alt);
     });
   }
-
   function startAuth() {
     sb = window.supabase.createClient(cfg.url, cfg.anonKey);
-
-    loginEl.onsubmit = async (ev) => {
+    loginEl.onsubmit = async ev => {
       ev.preventDefault();
       errEl.classList.add("hidden");
-      const btn = document.getElementById("loginBtn");
+      const btn = $("loginBtn");
       btn.disabled = true; btn.textContent = "Signing in…";
-      const { error } = await sb.auth.signInWithPassword({
-        email: document.getElementById("loginEmail").value.trim(),
-        password: document.getElementById("loginPass").value
-      });
+      const { error } = await sb.auth.signInWithPassword({ email: $("loginEmail").value.trim(), password: $("loginPass").value });
       btn.disabled = false; btn.textContent = "Sign in";
       if (error) { showError(error.message); return; }
-      document.getElementById("loginPass").value = "";
+      $("loginPass").value = "";
     };
-
-    document.getElementById("signOutBtn").onclick = async () => {
-      clearTimeout(pushTimer);
-      await sb.auth.signOut();
-      seenAt = null;
-      showGate(true);
-      msgEl.textContent = "Signed out. Sign in to load your lessons.";
-    };
-
-    sb.auth.onAuthStateChange((_evt, session) => {
-      if (session) start(session); else showGate(true);
-    });
-
-    sb.auth.getSession().then(({ data: { session } }) => {
-      if (session) start(session); else showGate(true);
-    }).catch(() => runOffline("offline"));
+    sb.auth.onAuthStateChange((_evt, session) => { if (session) start(session); else showGate(true); });
+    sb.auth.getSession().then(({ data: { session } }) => { if (session) start(session); else showGate(true); })
+      .catch(() => runOffline("offline"));
   }
 
-  if (!cfg.url || !cfg.anonKey) {
-    runOffline("local only");
-  } else {
-    setSync("connecting…");
+  readImportFromAddress();
+  const hadLocal = loadCache();
+  loadFileSnap().then(() => {
+    // paint what this device has straight away, then connect
+    if (data) { afterLoad(false); render(); }
+    if (!cfg.url || !cfg.anonKey) { runOffline("local only"); return; }
+    setSync("Connecting…", "busy");
     ensureSupabase().then(ok => ok ? startAuth() : runOffline("local only"));
-  }
+  });
 })();
 </script>
 <script>
-  // Register the offline service worker (no-op on file:// — only works when hosted over https).
   if ("serviceWorker" in navigator) {
-    window.addEventListener("load", () => {
-      navigator.serviceWorker.register("sw.js").catch(() => {});
-    });
+    window.addEventListener("load", () => { navigator.serviceWorker.register("sw.js").catch(() => {}); });
   }
 </script>
 </body>

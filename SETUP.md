@@ -104,3 +104,47 @@ overwritten, but the losing edit does have to be redone.
 **The publishable key in `config.js` is meant to be public.** The protection is
 sign-ups being off plus the `ct_owners` gate. Never put the secret key
 (`sb_secret_...`) in any file in this folder.
+
+---
+
+## Lessons follow Eversports (since build v6, 17 Dec 2026)
+
+Regular lessons no longer come from weekly slots. Each coach is linked to their
+Eversports coach (Menu › Coaches & rates), and their lessons are exactly the
+classes Eversports lists for them: same dates, same times, same cancellations.
+Two classes a coach teaches at the same time (Saturday 17:00 Beginner +
+Aquaphobia) count as one lesson and one hour. Breaks (summer, Christmas) have no
+lessons because Eversports has none.
+
+**Where the timetable comes from.** Eversports has no API the app can call, and
+its timetable only answers browsers on eversports.nl. So the app works from a
+copy:
+
+- `eversports.json` in this repo: the copy pulled on 17 Dec 2026 (5 Jan 2026 to
+  4 Jul 2027). Built by `tools/build_eversports_json.py` from the raw pull.
+- A fresher copy from the bookmark: Menu › Update from Eversports shows a button
+  to drag to the bookmarks bar. Click it on the Win and Swim classes page on
+  eversports.nl; it reads the timetable (3 months back, about 9 months ahead)
+  and opens the tracker with it. The copy is saved in the synced document, so
+  every device gets it. The newest copy that covers a whole month wins.
+
+Pull a fresh copy before paying a month, so late cancellations are in.
+
+**What a fresh copy may change:**
+
+- Only lessons you never changed, in months not marked paid.
+- A lesson you changed (status or hours) keeps your change, marked "changed by
+  you". "Use the Eversports status again" in the lesson sheet undoes that.
+- A note keeps a lesson from being dropped if Eversports removes it.
+- Extra sessions (privates, covers) are never touched.
+- **Mark as paid** freezes a month. Unlock it to let it follow Eversports again.
+- Months before December 2026 were logged with the old weekly slots and show
+  exactly what they showed before. "Rebuild" on such a month switches it to
+  Eversports, carrying over your cancellations, changed hours and notes.
+
+**Checks:** `node tools/test.mjs` runs the rules against the real timetable,
+including a copy of the old app's logic, to prove old months still add up to
+the same totals. It must end with `All checks passed`.
+
+**After changing any file:** bump `CACHE` in `sw.js` and the build marker at the
+bottom of `index.html`.

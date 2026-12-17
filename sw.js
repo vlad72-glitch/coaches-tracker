@@ -1,10 +1,13 @@
-// Simple offline cache for Coaches Tracker.
-// Bump CACHE when you change index.html so phones pick up the new version.
-const CACHE = "coaches-tracker-v5";
+// Offline cache for Coaches Tracker.
+// Bump CACHE when you change any file so phones drop the old copy.
+const CACHE = "coaches-tracker-v6";
 const ASSETS = [
   "./",
   "./index.html",
+  "./engine.js",
   "./config.js",
+  "./eversports.json",
+  "./pull-eversports.js",
   "./manifest.webmanifest",
   "./icon-192.png",
   "./icon-512.png",
@@ -23,34 +26,21 @@ self.addEventListener("activate", (e) => {
   );
 });
 
+// Network first for everything of ours, cache only when offline. The page,
+// engine.js and eversports.json must always come as one fresh set: a cached
+// engine next to a new page, or a stale timetable, is exactly the bug to avoid.
 self.addEventListener("fetch", (e) => {
   const req = e.request;
   if (req.method !== "GET") return;
-
-  // Never touch anything that is not ours. Supabase reads are cross-origin GETs,
-  // and the cache-first rule below would happily serve them stale.
+  // Never touch anything that is not ours (Supabase, the CDN).
   if (new URL(req.url).origin !== self.location.origin) return;
-
-  // Network-first for page loads so updates show up; fall back to cache when offline.
-  if (req.mode === "navigate") {
-    e.respondWith(
-      fetch(req)
-        .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put("./index.html", copy));
-          return res;
-        })
-        .catch(() => caches.match("./index.html").then((r) => r || caches.match("./")))
-    );
-    return;
-  }
-
-  // Cache-first for everything else (icons, manifest).
+  const key = req.mode === "navigate" ? "./index.html" : req;
   e.respondWith(
-    caches.match(req).then((cached) => cached || fetch(req).then((res) => {
-      const copy = res.clone();
-      caches.open(CACHE).then((c) => c.put(req, copy));
-      return res;
-    }).catch(() => cached))
+    fetch(req)
+      .then((res) => {
+        if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(key, copy)); }
+        return res;
+      })
+      .catch(() => caches.match(key, { ignoreSearch: true }).then((r) => r || caches.match("./")))
   );
 });
