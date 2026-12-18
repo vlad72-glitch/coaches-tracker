@@ -1,6 +1,6 @@
 // Offline cache for Coaches Tracker.
 // Bump CACHE when you change any file so phones drop the old copy.
-const CACHE = "coaches-tracker-v8";
+const CACHE = "coaches-tracker-v9";
 const ASSETS = [
   "./",
   "./index.html",
@@ -11,6 +11,7 @@ const ASSETS = [
   "./manifest.webmanifest",
   "./icon-192.png",
   "./icon-512.png",
+  "./icon-maskable-512.png",
   "./apple-touch-icon.png"
 ];
 
