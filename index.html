@@ -139,12 +139,13 @@
     border-radius:var(--r-pill); font-size:var(--fs-sub); font-weight:600; flex:none;
   }
   .hero button.onhero:active{ background:rgba(255,255,255,.28); }
-  .hero-actions{ margin-top:12px; }
+  .hero-actions{ margin-top:12px; display:grid; gap:8px; }
   .hero-actions button{
     width:100%; min-height:var(--ctl-h); border:0; border-radius:12px;
     background:#fff; color:var(--hero); font:inherit; font-weight:700; cursor:pointer;
   }
   .hero-actions button:active{ opacity:.85; }
+  .hero-actions button.ghost{ background:rgba(255,255,255,.16); color:#fff; }
 
   /* notices (breaks, warnings) */
   .notice{
@@ -392,7 +393,7 @@
   <div id="notices"></div>
   <div id="coaches"></div>
   <p class="foot" id="storageNote">Checking connection…</p>
-  <p class="foot">Build v6 · follows Eversports</p>
+  <p class="foot">Build v7 · follows Eversports</p>
 </main>
 
 <div class="scrim" id="scrim"></div>
@@ -478,14 +479,19 @@
   }
 
   // ------------------------------------------------------- snapshots ----
-  let docSnapRaw = null, docSnapParsed = null;
-  function docSnap() {
-    const raw = data && data.eversports;
-    if (!raw) return null;
-    if (raw !== docSnapRaw) { docSnapRaw = raw; docSnapParsed = E.parseSnapshot(raw); }
-    return docSnapParsed;
+  // Pulls made with the bookmark live in the synced doc (data.eversportsPulls;
+  // data.eversports is where build v6 kept its single pull, still read).
+  const parsedPulls = new WeakMap();
+  function parsedPull(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    if (!parsedPulls.has(raw)) parsedPulls.set(raw, E.parseSnapshot(raw));
+    return parsedPulls.get(raw);
   }
-  function snaps() { return [fileSnap, docSnap()].filter(Boolean); }
+  function storedPulls() {
+    if (!data) return [];
+    return (Array.isArray(data.eversportsPulls) ? data.eversportsPulls : []).concat(data.eversports ? [data.eversports] : []);
+  }
+  function snaps() { return [fileSnap].concat(storedPulls().map(parsedPull)).filter(Boolean); }
   function fmtRange(s) { return prettyDate(s.from) + " " + s.from.slice(0, 4) + " – " + prettyDate(s.to) + " " + s.to.slice(0, 4); }
 
   async function loadFileSnap() {
@@ -516,19 +522,46 @@
   // when the doc gained something that must be written back once.
   function afterLoad(applyImport) {
     if (!data || !Array.isArray(data.coaches) || typeof data.months !== "object") data = defaultData();
-    let mustSave = E.normalize(data, snaps(), now).mustSave;
+    let mustSave = stashBeforeSwitch();
+    mustSave = E.normalize(data, snaps(), now).mustSave || mustSave;
     if (applyImport && pendingImport) mustSave = takeImport() || mustSave;
     return mustSave;
   }
+  // The first time a doc from the old weekly-slot version loads here, keep a
+  // copy of it exactly as it was: in the doc itself (so the old version can be
+  // put back from Supabase) and on this device. Done once, before anything
+  // in it changes.
+  const BEFORE_KEY = "coachesTracker.beforeEversports";
+  function stashBeforeSwitch() {
+    if (data.evSince || data.backupBeforeEversports || !Object.keys(data.months || {}).length) return false;
+    const copy = JSON.parse(JSON.stringify(data));
+    data.backupBeforeEversports = { at: new Date().toISOString(), doc: copy };
+    try { localStorage.setItem(BEFORE_KEY, JSON.stringify(data.backupBeforeEversports)); } catch (e) {}
+    return true;
+  }
+  function beforeSwitchCopy() {
+    if (data && data.backupBeforeEversports) return data.backupBeforeEversports;
+    try { const raw = localStorage.getItem(BEFORE_KEY); return raw ? JSON.parse(raw) : null; } catch (e) { return null; }
+  }
+  function downloadFile(name, text, type) {
+    const url = URL.createObjectURL(new Blob([text], { type }));
+    const a = el("a", { href: url, download: name });
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
   function takeImport() {
     const raw = pendingImport; pendingImport = null;
     const snap = E.parseSnapshot(raw);
     if (!snap) { toast("That Eversports pull could not be read, so nothing changed.", true); return false; }
-    const newest = E.newestSnapshot(snaps());
-    if (newest && newest.pulledMs >= snap.pulledMs) { toast("The tracker already has this schedule or a newer one."); return false; }
-    data.eversports = raw;
+    if (snaps().some(s => s.pulledAt === snap.pulledAt)) { toast("The tracker already has this pull."); return false; }
+    if (snap.empty) { toast("That Eversports pull had no classes in it, so nothing changed.", true); return false; }
+    const kept = E.keepPulls(storedPulls().concat([raw]), [fileSnap]);
+    if (!kept.includes(raw)) { toast("The tracker already has a newer schedule for every month in that pull."); return false; }
+    data.eversportsPulls = kept;
+    delete data.eversports;
     E.normalize(data, snaps(), now);
-    toast("Schedule updated from Eversports: " + snap.sessions.length + " classes, " + fmtRange(snap) + ".");
+    toast("Schedule updated from Eversports: " + plural(snap.sessions.length, "class") + ", " + fmtRange(snap) + ".");
     return true;
   }
   function readImportFromAddress() {
@@ -638,8 +671,14 @@
       sub = newest ? "The loaded schedule covers " + fmtRange(newest) + "." : "The Eversports schedule did not load.";
       btn = el("button", { class: "onhero", text: "Update", onclick: openUpdate });
     } else {
-      title = "Matches Eversports";
-      sub = "Timetable pulled " + prettyStamp(res.snap.pulledMs);
+      const f = E.freshness(data, curKey, res.snap, new Date());
+      if (f.unchecked) {
+        dot = "warn"; title = "Pull Eversports again before paying";
+        sub = "Timetable pulled " + prettyStamp(res.snap.pulledMs) + ". " + plural(f.unchecked, "lesson") + " since then " + (f.unchecked === 1 ? "is" : "are") + " not checked for cancellations yet.";
+      } else {
+        title = "Matches Eversports";
+        sub = "Timetable pulled " + prettyStamp(res.snap.pulledMs);
+      }
       btn = el("button", { class: "onhero", text: "Update", onclick: openUpdate });
     }
     put(hero, el("div", { class: "hero-status no-print" },
@@ -647,10 +686,12 @@
         el("div", { class: "hs-title" }, el("span", { class: "hs-dot " + dot }), title),
         el("div", { class: "hs-sub", text: sub })),
       btn));
-    if (!res.lock && curKey <= THIS_MONTH && data.coaches.length) {
-      put(hero, el("div", { class: "hero-actions no-print" },
-        el("button", { text: "Mark " + monthName(curKey, true) + " as paid", onclick: markPaid })));
-    }
+    const mo = data.months[curKey];
+    const undo = !res.lock && mo && mo.unlocked && Array.isArray(mo.beforeRebuild)
+      ? el("button", { class: "ghost", text: "Undo rebuild", onclick: undoRebuild }) : null;
+    const pay = res.lock !== "paid" && curKey <= THIS_MONTH && data.coaches.length
+      ? el("button", { text: "Mark " + monthName(curKey, true) + " as paid", onclick: markPaid }) : null;
+    if (undo || pay) put(hero, el("div", { class: "hero-actions no-print" }, undo, pay));
   }
 
   function renderNotices(res) {
@@ -667,7 +708,10 @@
   function statusOf(e) {
     if (!e.done) return ["bad", "Cancelled"];
     if (e.type === "regular" && e.src === "ev" && e.ev && e.ev.gone) return ["warn", "Not on Eversports"];
-    if (e.type === "regular" && e.src !== "ev" && lastRes && lastRes.lock !== "legacy") return ["warn", "Not on Eversports"];
+    if (e.type === "regular" && e.src !== "ev" && !E.beforeSwitch(data, curKey)) {
+      const c = coachById(e.coachId);
+      if (c && c.ev) return ["warn", "Not on Eversports"];
+    }
     if (e.date > TODAY) return ["plan", "Planned"];
     return ["ok", e.type === "extra" ? "Done" : "Taught"];
   }
@@ -759,6 +803,17 @@
   // ------------------------------------------------------ month actions ----
   function markPaid() {
     const mo = data.months[curKey];
+    let total = 0;
+    data.coaches.forEach(c => { total += E.coachTotals(data, curKey, c).pay; });
+    const lines = ["Mark " + monthName(curKey) + " as paid (" + eur(total) + ")?", "",
+                   "Eversports updates no longer change it. You can unlock it later."];
+    if (lastRes && lastRes.snap && !lastRes.lock) {
+      const f = E.freshness(data, curKey, lastRes.snap, new Date());
+      if (f.unchecked) lines.push("", "⚠ " + plural(f.unchecked, "lesson") + " after " + prettyStamp(lastRes.snap.pulledMs) +
+        " " + (f.unchecked === 1 ? "is" : "are") + " not checked against Eversports yet. Pull a fresh timetable first to catch cancellations.");
+      if (f.ahead) lines.push("", "⚠ " + plural(f.ahead, "lesson") + " " + (f.ahead === 1 ? "has" : "have") + " not happened yet and " + (f.ahead === 1 ? "is" : "are") + " counted as taught.");
+    }
+    if (!confirm(lines.join("\n"))) return;
     mo.paid = { at: new Date().toISOString() };
     save(); render();
     toast(monthName(curKey) + " marked paid. It no longer changes with Eversports.");
@@ -770,15 +825,28 @@
   }
   function rebuildLegacy() {
     if (!confirm("Rebuild " + monthName(curKey) + " from Eversports?\n\nLessons come from the Eversports timetable instead of the old weekly slots. Cancellations, changed hours and notes you made are carried over. The total may change.")) return;
-    data.months[curKey].unlocked = true;
+    const mo = data.months[curKey];
+    const before = JSON.parse(JSON.stringify(mo.entries));
+    mo.unlocked = true;
     const res = E.reconcileMonth(data, curKey, snaps());
     if (!res.snap) {
-      delete data.months[curKey].unlocked;
+      delete mo.unlocked;
+      mo.entries = before;
       toast("No Eversports schedule covers this month, so it stays as it was.", true);
       render(); return;
     }
+    mo.beforeRebuild = before;
     save(); render();
-    toast(monthName(curKey) + " now follows Eversports.");
+    toast(monthName(curKey) + " now follows Eversports. Undo rebuild brings the old lessons back.");
+  }
+  function undoRebuild() {
+    const mo = data.months[curKey];
+    if (!mo || !Array.isArray(mo.beforeRebuild)) return;
+    if (!confirm("Undo the rebuild of " + monthName(curKey) + "?\n\nThe month goes back to the lessons logged with the old weekly slots, as before the rebuild. Changes made since the rebuild are lost.")) return;
+    mo.entries = mo.beforeRebuild;
+    delete mo.beforeRebuild;
+    delete mo.unlocked;
+    save(); render();
   }
   function shiftMonth(delta) { curKey = E.shiftKey(curKey, delta); closeSheet(); render(); window.scrollTo(0, 0); }
 
@@ -936,6 +1004,7 @@
         menuRow("👥", "#0f766e", "Coaches & rates", data.coaches.map(c => c.name).join(", ") || "None yet", openCoaches),
         menuRow("↻", "#0284c7", "Update from Eversports", newest ? "Pulled " + prettyStamp(newest.pulledMs) : "Not loaded", openUpdate),
         menuRow("€", "#15803d", "Payout summary & CSV", monthName(curKey), openPayout),
+        menuRow("⤓", "#7c3aed", "Backup", "Download all your data", openBackup),
         menuRow("⎙", "#64748b", "Print " + monthName(curKey, true), null, () => { closeSheet(); setTimeout(() => window.print(), 380); }));
       put(body, list);
       if (sb) put(body, el("button", { class: "btn", text: "Sign out", onclick: signOut }));
@@ -1020,6 +1089,22 @@
     });
   }
 
+  function openBackup() {
+    openSheet("Backup", body => {
+      const copy = beforeSwitchCopy();
+      const all = Object.assign({}, data);
+      delete all.backupBeforeEversports;
+      put(body,
+        el("div", { class: "info" }, el("p", { text: "Every coach, rate, month, lesson and note in one file. Keep one before paying or before big changes." })),
+        el("button", { class: "btn primary", text: "Download all data", onclick: () =>
+          downloadFile("coaches-tracker-" + TODAY + ".json", JSON.stringify(all, null, 1), "application/json") }),
+        copy ? el("div", { class: "group-label", text: "Before the Eversports switch" }) : null,
+        copy ? el("div", { class: "info" }, el("p", { text: "The tracker as the old weekly-slot version left it, saved " + prettyStamp(Date.parse(copy.at)) + ", before anything changed." })) : null,
+        copy ? el("button", { class: "btn", text: "Download that copy", onclick: () =>
+          downloadFile("coaches-tracker-before-eversports.json", JSON.stringify(copy.doc, null, 1), "application/json") }) : null);
+    });
+  }
+
   function openPayout() {
     openSheet("Payout · " + monthName(curKey), body => {
       const { rows, lines, grand } = E.exportRows(data, curKey);
@@ -1033,13 +1118,8 @@
         .concat(["", "Total: " + eur(grand)]).join("\n");
       put(body, lockNotice() && lastRes.lock === "paid" ? el("div", { class: "sub", text: "Marked paid on " + prettyDate(data.months[curKey].paid.at.slice(0, 10)) + "." }) : null,
         el("div", { class: "list" }, tbl),
-        el("button", { class: "btn primary", text: "Download CSV", onclick: () => {
-          const blob = new Blob([E.toCSV(rows)], { type: "text/csv;charset=utf-8" });
-          const url = URL.createObjectURL(blob);
-          const a = el("a", { href: url, download: "coaches-" + curKey + ".csv" });
-          document.put(body, a); a.click(); a.remove();
-          setTimeout(() => URL.revokeObjectURL(url), 1000);
-        } }),
+        el("button", { class: "btn primary", text: "Download CSV", onclick: () =>
+          downloadFile("coaches-" + curKey + ".csv", E.toCSV(rows), "text/csv;charset=utf-8") }),
         el("div", { class: "btnrow" },
           navigator.share ? el("button", { class: "btn", text: "Share", onclick: () => navigator.share({ title: "Coaches payout", text: summary }).catch(() => {}) }) : null,
           el("button", { class: "btn", text: "Copy text", onclick: () => {

@@ -1,6 +1,6 @@
 // Offline cache for Coaches Tracker.
 // Bump CACHE when you change any file so phones drop the old copy.
-const CACHE = "coaches-tracker-v6";
+const CACHE = "coaches-tracker-v7";
 const ASSETS = [
   "./",
   "./index.html",

@@ -127,8 +127,16 @@ copy:
   eversports.nl; it reads the timetable (3 months back, about 9 months ahead)
   and opens the tracker with it. The copy is saved in the synced document, so
   every device gets it. The newest copy that covers a whole month wins.
+  Older pulls are kept (`eversportsPulls`) as long as some month still uses
+  them, so a new pull never takes away a month it does not reach. A pull only
+  counts up to the Sunday after the last class Eversports listed.
+  (Since build v7: re-drag the bookmark once, the old one lacks that last rule;
+  the app applies it to old pulls too.)
 
-Pull a fresh copy before paying a month, so late cancellations are in.
+Pull a fresh copy before paying a month, so late cancellations are in. The
+main screen says "Pull Eversports again before paying" when lessons took place
+after the last pull, and Mark as paid warns about those and about lessons that
+have not happened yet.
 
 **What a fresh copy may change:**
 
@@ -139,8 +147,24 @@ Pull a fresh copy before paying a month, so late cancellations are in.
 - Extra sessions (privates, covers) are never touched.
 - **Mark as paid** freezes a month. Unlock it to let it follow Eversports again.
 - Months before December 2026 were logged with the old weekly slots and show
-  exactly what they showed before. "Rebuild" on such a month switches it to
-  Eversports, carrying over your cancellations, changed hours and notes.
+  exactly what they showed before. They can be marked paid as they are.
+  "Rebuild" on such a month switches it to Eversports, carrying over your
+  cancellations, changed hours and notes; "Undo rebuild" puts it back.
+- A coach not linked to an Eversports coach keeps the lessons already logged
+  for them and gets no new ones. Coaches are linked by name on first load
+  (full name, else a first name only one Eversports coach has).
+
+**Backups.** Menu › Backup downloads all data as a JSON file. The first time a
+document from the old weekly-slot version opens in build v7 or later, a copy of
+it is kept untouched in `doc.backupBeforeEversports` (and on that device). To
+put that copy back for the old app, in the Supabase SQL editor:
+
+```sql
+update ct_state set doc = doc->'backupBeforeEversports'->'doc' where id = 'singleton';
+```
+
+A document build v6 already converted (17-18 Dec 2026) has no such copy: there
+only December 2026 changed, the months before it are as the old app left them.
 
 **Checks:** `node tools/test.mjs` runs the rules against the real timetable,
 including a copy of the old app's logic, to prove old months still add up to

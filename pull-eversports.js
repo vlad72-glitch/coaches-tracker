@@ -66,7 +66,16 @@
       }
       tokens.push(r.y + r.mo + r.d + r.hh + r.mm + (r.min === 60 ? "" : "/" + r.min) + "c" + cIdx(r.group, r.name) + "t" + tIdx(r.tr, r.trName) + (r.cancelled ? "x" : ""));
     });
+    /* the pull counts only up to the Sunday that ends the week of the last
+       class or notice Eversports listed: later weeks are unknown, not empty */
+    let lastKnown = "";
+    all.forEach(r => { if (r.date > lastKnown) lastKnown = r.date; });
     const last = new Date(start); last.setDate(last.getDate() + 7 * WEEKS - 1);
+    if (lastKnown) {
+      const [ly, lm, ld] = lastKnown.split("-").map(Number);
+      const end = new Date(ly, lm - 1, ld); end.setDate(end.getDate() + (7 - end.getDay()) % 7);
+      if (end < last) last.setTime(end.getTime());
+    }
     const snap = { v: 1, source: PAGE, pulledAt: new Date().toISOString(), from: weeks[0], to: iso(last),
                    trainers, classes, breaks: Object.entries(notices).map(([t, r]) => [r[0], r[1], t]), s: tokens.join(" ") };
     box.textContent = "Got " + tokens.length + " classes. Opening the tracker…";

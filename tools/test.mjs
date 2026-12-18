@@ -266,5 +266,86 @@ for (const shape of ["slots", "weekdays", "weekday"]) {
   ok(E.toCSV([["a,b", 'q"t']]) === '"a,b","q""t"', "CSV quoting");
 }
 
+// ------------------------------------------- pull end date, empty pull ----
+{
+  eq(SNAP.to, "2027-07-04", "eversports.json still counts to 4 Jul 2027 (last class Mon 28 Jun)");
+  const short = clone(RAW);
+  short.to = "2027-09-26";                                   // read 56 weeks, but…
+  short.s = short.s.split(" ").filter(t => t < "2703").join(" ");   // …classes listed only to Feb 2027
+  const S = E.parseSnapshot(short);
+  ok(S.to <= "2027-03-07" && S.to >= "2027-02-22", "a pull counts only to the Sunday after its last class (" + S.to + ")");
+  ok(E.pickSnapshot([S], "2027-04") === null, "April 2027 is not covered by a pull that lists nothing there");
+  const empty = Object.assign(clone(RAW), { s: "", breaks: [] });
+  const SE = E.parseSnapshot(empty);
+  ok(SE && SE.empty && E.pickSnapshot([SE], "2026-12") === null, "an empty pull covers nothing");
+}
+
+// ------------------------------------------------- keeping every pull ----
+{
+  const p1 = Object.assign(clone(RAW), { pulledAt: "2026-12-18T10:00:00+01:00", from: "2026-09-28", to: "2027-07-04" });
+  const p2 = Object.assign(clone(RAW), { pulledAt: "2027-02-10T10:00:00+01:00", from: "2026-10-26", to: "2027-07-04" });
+  const p3 = Object.assign(clone(RAW), { pulledAt: "2027-03-01T10:00:00+01:00", from: "2026-11-30", to: "2027-07-04" });
+  eq(E.keepPulls([p1, p2], [SNAP]).map(r => r.pulledAt), [p1.pulledAt, p2.pulledAt], "an older pull stays while it is the newest for October");
+  eq(E.keepPulls([p2, p3], [SNAP]).map(r => r.pulledAt), [p2.pulledAt, p3.pulledAt], "p2 kept for November");
+  const p4 = Object.assign(clone(RAW), { pulledAt: "2027-03-02T10:00:00+01:00", from: "2026-10-26", to: "2027-07-04" });
+  eq(E.keepPulls([p2, p3, p4], [SNAP]).map(r => r.pulledAt), [p4.pulledAt], "pulls a newer one fully replaces are dropped");
+  eq(E.keepPulls([p1, p1], [SNAP]).length, 1, "the same pull is stored once");
+  const S1 = E.parseSnapshot(p1), S2 = E.parseSnapshot(p2);
+  ok(E.pickSnapshot([SNAP, S1, S2], "2026-10") === S1 && E.pickSnapshot([SNAP, S1, S2], "2026-12") === S2, "each month uses the newest pull that covers it");
+}
+
+// -------------------------------------- a coach not linked to Eversports ----
+{
+  const data = fixture("slots"); E.normalize(data, [SNAP], NOW);
+  data.coaches[0].ev = null;                                   // Mobina unlinked (name mismatch)
+  const before = E.coachTotals(data, "2026-12", data.coaches[0]).pay;
+  const r = E.reconcileMonth(data, "2026-12", [SNAP]);
+  eq(E.coachTotals(data, "2026-12", data.coaches[0]).pay, before, "an unlinked coach keeps the pay of the lessons already logged");
+  eq(lessons(data, "2026-12", "c-mob").length, 3, "and keeps exactly those lessons");
+  ok(r.changed, "first reconcile changes Kesler");
+  ok(!E.reconcileMonth(data, "2026-12", [SNAP]).changed, "second reconcile changes nothing");
+  data.coaches[0].ev = "7ae2c923-c718-4da1-9f33-83be842774bb";   // linked later
+  E.reconcileMonth(data, "2026-12", [SNAP]);
+  ok(lessons(data, "2026-12", "c-mob")[0] === "12-03 19:30 cancelled:coach unavailable *", "linking later converts the rows and keeps your cancellation");
+}
+
+// --------------------------------------------- linking by first name ----
+{
+  const data = { coaches: [{ id: "a", name: "Mobina K.", rate: 30, slots: [] }, { id: "b", name: "kesler", rate: 30, slots: [] }], months: {} };
+  E.normalize(data, [SNAP], NOW);
+  eq(data.coaches.map(c => c.ev), ["7ae2c923-c718-4da1-9f33-83be842774bb", "5af89338-7d6f-4be0-9722-71f4a4c86607"], "first name and case do not stop the link");
+}
+
+// --------------------------------------------- exact start time first ----
+{
+  const data = fixture("slots"); E.normalize(data, [SNAP], NOW);
+  // Saturday 5 Dec: Eversports has Kesler at 16:00 and 17:00. The 16:30 row comes
+  // first and has no exact match; the 16:00 row must still get 16:00.
+  data.months["2026-12"].entries = data.months["2026-12"].entries.filter(e => !(e.coachId === "c-kes" && e.date === "2026-12-05"));
+  data.months["2026-12"].entries.unshift(
+    { id: "q1", date: "2026-12-05", coachId: "c-kes", slotId: "s-k17", type: "regular", time: "16:30", hours: 1, done: false, cancelReason: "holiday", note: "" },
+    { id: "q2", date: "2026-12-05", coachId: "c-kes", slotId: "s-k16", type: "regular", time: "16:00", hours: 1, done: true, cancelReason: null, note: "on time" });
+  E.reconcileMonth(data, "2026-12", [SNAP]);
+  const sat = lessons(data, "2026-12", "c-kes").filter(l => l.startsWith("12-05"));
+  eq(sat, ["12-05 16:00 done [on time]", "12-05 17:00 cancelled:holiday *"], "exact time wins, the other row takes the nearest class");
+}
+
+// ------------------------------------- paid on an old month, freshness ----
+{
+  const data = fixture("slots"); E.normalize(data, [SNAP], NOW);
+  E.reconcileMonth(data, "2026-10", [SNAP]);
+  ok(E.lockOf(data, "2026-10") === "legacy" && E.beforeSwitch(data, "2026-10"), "October is from before the switch");
+  data.months["2026-10"].paid = { at: "2026-11-01T09:00:00Z" };
+  ok(E.lockOf(data, "2026-10") === "paid" && E.beforeSwitch(data, "2026-10"), "an old month can be marked paid and is still from before the switch");
+  delete data.months["2026-10"].paid;
+  eq(E.lockOf(data, "2026-10"), "legacy", "unlocking it goes back to as logged, not to Eversports");
+
+  E.reconcileMonth(data, "2026-12", [SNAP]);
+  const f = E.freshness(data, "2026-12", SNAP, new Date(2026, 11, 18, 20, 0));
+  eq([f.unchecked, f.ahead], [1, 3], "18 Dec: the 17 Dec 19:30 class is after the 17:00 pull; 3 lessons still ahead");
+  const g = E.freshness(data, "2026-12", SNAP, new Date(2026, 11, 17, 16, 0));
+  eq(g.unchecked, 0, "nothing unchecked before the pull time");
+}
+
 console.log(fails ? `\n${fails} failed, ${passes} passed` : `All checks passed (${passes})`);
 process.exit(fails ? 1 : 0);

@@ -24,6 +24,8 @@
 //   change. Only lessons you never touched follow Eversports. A note alone does
 //   not count as a change, but it does stop the lesson from being dropped.
 // - Extra sessions are yours and never touched.
+// - A coach not linked to an Eversports coach keeps the lessons already logged
+//   for them, untouched, and gets no new ones (add extra sessions instead).
 (function (root) {
   "use strict";
 
@@ -93,8 +95,27 @@
     const breaks = (Array.isArray(raw.breaks) ? raw.breaks : [])
       .filter(b => Array.isArray(b) && b.length >= 2)
       .map(b => ({ from: String(b[0]), to: String(b[1]), title: String(b[2] || "Break") }));
-    return { pulledAt: raw.pulledAt, pulledMs: pulled, from: raw.from, to: raw.to,
-             trainers, classes, sessions, breaks, raw };
+    // A pull reads a fixed number of weeks, but Eversports may not list that
+    // far ahead yet. Weeks after the last class (or break notice) it listed
+    // are unknown, not empty, so the pull only counts up to the Sunday that
+    // ends that week. A pull with nothing in it covers nothing at all.
+    let lastKnown = "";
+    sessions.forEach(s => { if (s.date > lastKnown) lastKnown = s.date; });
+    breaks.forEach(b => { if (b.to > lastKnown) lastKnown = b.to; });
+    let to = raw.to;
+    if (!lastKnown) to = "";
+    else {
+      const end = sundayOnOrAfter(lastKnown);
+      if (end < to) to = end;
+    }
+    return { pulledAt: raw.pulledAt, pulledMs: pulled, from: raw.from, to, readTo: raw.to,
+             empty: !lastKnown, trainers, classes, sessions, breaks, raw };
+  }
+  function sundayOnOrAfter(dateStr) {
+    const [y, m, d] = dateStr.split("-").map(Number);
+    const dt = new Date(y, m - 1, d);
+    dt.setDate(dt.getDate() + (7 - dt.getDay()) % 7);
+    return ymd(dt.getFullYear(), dt.getMonth(), dt.getDate());
   }
 
   // The newest snapshot that covers the whole month, or null.
@@ -102,10 +123,40 @@
     const first = monthFirst(key), last = monthLast(key);
     let best = null;
     for (const s of snaps) {
-      if (!s || s.from > first || s.to < last) continue;
+      if (!s || s.empty || s.from > first || s.to < last) continue;
       if (!best || s.pulledMs > best.pulledMs) best = s;
     }
     return best;
+  }
+
+  // Months a snapshot covers from first to last day.
+  function monthsCovered(s) {
+    const out = [];
+    if (!s || s.empty) return out;
+    let key = s.from.slice(0, 7);
+    if (monthFirst(key) < s.from) key = shiftKey(key, 1);
+    while (monthLast(key) <= s.to) { out.push(key); key = shiftKey(key, 1); }
+    return out;
+  }
+
+  // Every pull is kept as long as it is the one some month would use, so a
+  // fresh pull never takes away the timetable of a month it does not reach.
+  // `rawPulls` are the stored pulls (raw form, as in the doc), `others` the
+  // snapshots that are always there (eversports.json). Returns the raw pulls
+  // worth keeping, oldest first, without duplicates.
+  function keepPulls(rawPulls, others) {
+    const seen = new Set();
+    const parsed = [];
+    (rawPulls || []).forEach(raw => {
+      const s = parseSnapshot(raw);
+      if (!s || seen.has(s.pulledAt)) return;
+      seen.add(s.pulledAt);
+      parsed.push(s);
+    });
+    const all = parsed.concat((others || []).filter(Boolean));
+    const used = new Set();
+    all.forEach(s => monthsCovered(s).forEach(key => used.add(pickSnapshot(all, key))));
+    return parsed.filter(s => used.has(s)).sort((a, b) => a.pulledMs - b.pulledMs).map(s => s.raw);
   }
   function newestSnapshot(snaps) {
     return snaps.filter(Boolean).sort((a, b) => b.pulledMs - a.pulledMs)[0] || null;
@@ -251,11 +302,36 @@
   // ---------------------------------------------------------------- locks ----
   // "paid": you marked the month paid. "legacy": a month before this version,
   // shown exactly as the old weekly slots made it until you rebuild it.
+  function beforeSwitch(data, key) {
+    const mo = data.months[key];
+    return !!(data.evSince && key < data.evSince && !(mo && mo.unlocked));
+  }
   function lockOf(data, key) {
     const mo = data.months[key];
     if (mo && mo.paid) return "paid";
-    if (data.evSince && key < data.evSince && !(mo && mo.unlocked)) return "legacy";
+    if (beforeSwitch(data, key)) return "legacy";
     return null;
+  }
+
+  // Lessons the pull could not know about yet: they started after it was
+  // taken and before `now`, so a cancellation may be missing. Also the lessons
+  // still ahead, which count as taught if the month is paid now.
+  function lessonStart(e) {
+    const [y, m, d] = e.date.split("-").map(Number);
+    const [hh, mm] = String(e.time || "00:00").split(":").map(Number);
+    return new Date(y, m - 1, d, hh || 0, mm || 0).getTime();
+  }
+  function freshness(data, key, snap, now) {
+    const mo = data.months[key];
+    const t = now.getTime();
+    let unchecked = 0, ahead = 0;
+    (mo ? mo.entries : []).forEach(e => {
+      if (e.type !== "regular") return;
+      const at = lessonStart(e);
+      if (at > t) { if (e.done) ahead++; return; }
+      if (e.src === "ev" && snap && at > snap.pulledMs) unchecked++;
+    });
+    return { unchecked, ahead };
   }
 
   // ------------------------------------------------------------ reconcile ----
@@ -298,16 +374,35 @@
       }
     });
 
-    // 2. lessons from the old weekly slots, in a month that is open now
+    // 2. lessons from the old weekly slots, in a month that is open now.
+    // A coach who is not linked to Eversports keeps them exactly as logged:
+    // there is nothing to replace them with, and dropping them would zero
+    // that coach's pay.
+    const linkedCoach = id => { const c = coachOf(id); return c && c.ev ? c : null; };
+    const olds = mo.entries.filter(e => e.type === "regular" && e.src !== "ev" && linkedCoach(e.coachId));
+    // pair each old lesson with an Eversports class of the same coach and day:
+    // every exact start time first, then the nearest time for the rest, so an
+    // earlier row cannot take the class a later row matches exactly
+    const minutes = t => { const [h, m] = String(t || "").split(":").map(Number); return (h || 0) * 60 + (m || 0); };
+    const pairOf = new Map();
+    const free = e => [...E.values()].filter(x => !claimed.has(x.key) && x.coachId === e.coachId && x.date === e.date);
+    olds.forEach(e => {
+      const x = free(e).find(x => x.time === e.time);
+      if (x) { claimed.add(x.key); pairOf.set(e, x); }
+    });
+    olds.forEach(e => {
+      if (pairOf.has(e)) return;
+      const pool = free(e).sort((a, b) => Math.abs(minutes(a.time) - minutes(e.time)) - Math.abs(minutes(b.time) - minutes(e.time)));
+      if (pool.length) { claimed.add(pool[0].key); pairOf.set(e, pool[0]); }
+    });
     mo.entries.forEach(e => {
       if (e.type !== "regular" || e.src === "ev") return;
-      changed = true;
+      if (!linkedCoach(e.coachId)) { out.push(e); return; }
       const coach = coachOf(e.coachId);
       const untouched = legacyUntouched(e, coach);
-      const pool = [...E.values()].filter(x => !claimed.has(x.key) && x.coachId === e.coachId && x.date === e.date);
-      const match = pool.find(x => x.time === e.time) || pool[0];
+      const match = pairOf.get(e);
       if (match) {
-        claimed.add(match.key);
+        changed = true;
         const row = newEvRow(match);
         if (!untouched) {
           // carry your work over: a cancellation, changed hours, a note
@@ -321,10 +416,11 @@
         }
         out.push(row);
       } else if (!untouched) {
-        e.legacy = true;           // not on Eversports, but you worked on it
+        if (!e.legacy) { e.legacy = true; changed = true; }   // not on Eversports, but you worked on it
         out.push(e);
+      } else {
+        changed = true;            // an untouched slot lesson Eversports does not have: drop it
       }
-      // else: an untouched slot lesson Eversports does not have, so drop it
     });
 
     // 3. what Eversports has that the month does not
@@ -388,9 +484,16 @@
     // (skipped while no schedule is loaded, so an offline first start cannot
     // mark everyone as "not on Eversports" for good)
     const trainers = allTrainers(snaps);
+    const norm = s => String(s || "").trim().toLowerCase();
+    const firstWord = s => norm(s).split(/\s+/)[0];
     data.coaches.forEach(c => {
       if (c.ev !== undefined || !trainers.length) return;
-      const t = trainers.find(t => t.name.trim().toLowerCase() === c.name.trim().toLowerCase());
+      // the full name, else the first name when only one Eversports coach has it
+      let t = trainers.find(t => norm(t.name) === norm(c.name));
+      if (!t) {
+        const same = trainers.filter(t => t.name && firstWord(t.name) === firstWord(c.name));
+        if (same.length === 1) t = same[0];
+      }
       c.ev = t ? t.id : null;
       mustSave = true;
     });
@@ -451,7 +554,8 @@
   root.CTRACK_ENGINE = {
     EV_REASON, REASONS,
     pad2, ymd, monthKey, parseMonthKey, monthFirst, monthLast, dowOf, todayOf, shiftKey, uid,
-    parseSnapshot, pickSnapshot, newestSnapshot, trainerName, allTrainers, breaksIn,
+    parseSnapshot, pickSnapshot, newestSnapshot, monthsCovered, keepPulls,
+    trainerName, allTrainers, breaksIn, freshness, beforeSwitch,
     evKey, expectedFor, applyExpected, evInfo, lockOf, reconcileMonth, legacyEnsure,
     entriesFor, coachTotals, normalize, exportRows, toCSV, legacyUntouched
   };
