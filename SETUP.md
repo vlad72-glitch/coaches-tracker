@@ -111,7 +111,10 @@ sign-ups being off plus the `ct_owners` gate. Never put the secret key
 
 Regular lessons no longer come from weekly slots. Each coach is linked to their
 Eversports coach (Menu › Coaches & rates), and their lessons are exactly the
-classes Eversports lists for them: same dates, same times, same cancellations.
+classes Eversports lists for them: same dates, same times. Cancelling is
+manual (Vlad, 18 Dec 2026): a class cancelled on Eversports still counts as
+taught, flagged "cancelled on Eversports, check", until you tap Cancelled (or
+Taught to keep it paid and clear the flag).
 Two classes a coach teaches at the same time (Saturday 17:00 Beginner +
 Aquaphobia) count as one lesson and one hour. Breaks (summer, Christmas) have no
 lessons because Eversports has none.
@@ -141,8 +144,10 @@ have not happened yet.
 **What a fresh copy may change:**
 
 - Only lessons you never changed, in months not marked paid.
+- A fresh copy never cancels a lesson; it only flags new Eversports
+  cancellations.
 - A lesson you changed (status or hours) keeps your change, marked "changed by
-  you". "Use the Eversports status again" in the lesson sheet undoes that.
+  you". "Undo my changes" in the lesson sheet undoes that.
 - A note keeps a lesson from being dropped if Eversports removes it.
 - Extra sessions (privates, covers) are never touched.
 - **Mark as paid** freezes a month. Unlock it to let it follow Eversports again.

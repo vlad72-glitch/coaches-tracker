@@ -152,12 +152,14 @@ for (const shape of ["slots", "weekdays", "weekday"]) {
   eq(lessons(data, "2026-12", "c-mob"), [
     "12-03 19:30 cancelled:coach unavailable *",       // your cancellation carried over
     "12-07 18:30 done [great group]",                  // your note carried over
-    "12-10 19:30 cancelled:cancelled in Eversports",
+    "12-10 19:30 done",                                // cancelled on Eversports: still taught until you cancel it
     "12-14 18:30 done",
-    "12-17 19:30 cancelled:cancelled in Eversports",
+    "12-17 19:30 done",
     "12-19 16:00 done",                                // Mobina took Saturday 16:00
     "12-21 18:30 done"
-  ], T + "Mobina's December matches Eversports");
+  ], T + "Mobina's December matches Eversports, cancellations left to you");
+  const m1210 = data.months["2026-12"].entries.find(e => e.coachId === "c-mob" && e.date === "2026-12-10");
+  ok(m1210.ev.cancelled && E.needsCheck(m1210), T + "10 Dec is flagged as cancelled on Eversports, to check");
   eq(lessons(data, "2026-12", "c-kes"), [
     "12-05 16:00 done",
     "12-05 17:00 done",                                // Aquaphobia ran, Beginner cancelled: one hour
@@ -171,7 +173,7 @@ for (const shape of ["slots", "weekdays", "weekday"]) {
   ok(!data.months["2026-12"].entries.some(e => e.date >= "2026-12-22" && e.type === "regular"), T + "no lessons in the winter break");
   ok(data.months["2026-12"].entries.some(e => e.type === "extra" && e.id === "x-2"), T + "extra sessions kept");
   const t = E.coachTotals(data, "2026-12", data.coaches[0]);
-  eq([t.doneLessons, t.hours, t.pay, t.cancelled], [4, 4, 120, 3], T + "Mobina December totals");
+  eq([t.doneLessons, t.hours, t.pay, t.cancelled], [6, 6, 180, 1], T + "Mobina December totals (only your own cancellation)");
   const tk = E.coachTotals(data, "2026-12", data.coaches[1]);
   eq([tk.doneLessons, tk.lessonHours, tk.extraHours, tk.pay], [5, 6, 1, 210], T + "Kesler December totals (12 Dec 2 h kept, + 1 h extra)");
 
@@ -204,13 +206,15 @@ for (const shape of ["slots", "weekdays", "weekday"]) {
   eq(lessons(data, "2026-12", "c-mob"), [
     "12-03 19:30 cancelled:coach unavailable *",
     "12-07 18:30 done [great group]",
-    "12-10 19:30 cancelled:cancelled in Eversports",
-    "12-14 18:30 cancelled:cancelled in Eversports [warm-up only]",   // untouched status follows Eversports, note stays
-    "12-17 19:30 cancelled:cancelled in Eversports",
+    "12-10 19:30 done",
+    "12-14 18:30 done [warm-up only]",                                // cancelled in the newer pull: flagged, still taught
+    "12-17 19:30 done",
     "12-19 16:00 done"                                                // 21 Dec gone, untouched: dropped
   ], T + "newer pull updates untouched lessons and drops removed ones");
   const k19 = data.months["2026-12"].entries.find(e => e.coachId === "c-kes" && e.date === "2026-12-19");
-  ok(!k19.done && k19.cancelReason === E.EV_REASON, T + "Kesler 19 Dec follows the newer cancellation");
+  ok(k19.done && k19.ev.cancelled && E.needsCheck(k19), T + "Kesler 19 Dec cancelled in the newer pull: flagged, not cancelled");
+  k19.kept = true;
+  ok(!E.needsCheck(k19), T + "tapping Taught (kept) clears the flag");
 
   // paid lock freezes the month against any later pull
   data.months["2026-12"].paid = { at: "2027-01-02T09:00:00Z" };
@@ -262,7 +266,7 @@ for (const shape of ["slots", "weekdays", "weekday"]) {
   E.reconcileMonth(data, "2026-12", [SNAP]);
   const { rows, grand } = E.exportRows(data, "2026-12");
   eq(rows[0].length, 13, "CSV header has 13 columns");
-  eq(grand, 330, "CSV grand total = Mobina 120 + Kesler 210");
+  eq(grand, 390, "CSV grand total = Mobina 180 + Kesler 210");
   ok(E.toCSV([["a,b", 'q"t']]) === '"a,b","q""t"', "CSV quoting");
 }
 
@@ -343,6 +347,8 @@ for (const shape of ["slots", "weekdays", "weekday"]) {
   E.reconcileMonth(data, "2026-12", [SNAP]);
   const f = E.freshness(data, "2026-12", SNAP, new Date(2026, 11, 18, 20, 0));
   eq([f.unchecked, f.ahead], [1, 3], "18 Dec: the 17 Dec 19:30 class is after the 17:00 pull; 3 lessons still ahead");
+  data.months["2026-12"].entries.find(e => e.coachId === "c-mob" && e.date === "2026-12-17").edited = true;
+  eq(E.freshness(data, "2026-12", SNAP, new Date(2026, 11, 18, 20, 0)).unchecked, 0, "a lesson you set yourself is not 'unchecked'");
   const g = E.freshness(data, "2026-12", SNAP, new Date(2026, 11, 17, 16, 0));
   eq(g.unchecked, 0, "nothing unchecked before the pull time");
 }

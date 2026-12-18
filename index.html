@@ -194,6 +194,7 @@
   .r-title{ font-size:var(--fs-callout); font-weight:600; overflow-wrap:anywhere; }
   .r-sub{ font-size:var(--fs-foot); color:var(--label-2); margin-top:2px; overflow-wrap:anywhere; }
   .r-sub .ed{ color:var(--accent-text); font-weight:600; }
+  .r-sub .evx{ color:var(--warn); font-weight:600; }
   .chip{
     flex:none; font-size:var(--fs-cap); font-weight:700; padding:4px 9px; border-radius:var(--r-pill); white-space:nowrap;
   }
@@ -393,7 +394,7 @@
   <div id="notices"></div>
   <div id="coaches"></div>
   <p class="foot" id="storageNote">Checking connection…</p>
-  <p class="foot">Build v7 · follows Eversports</p>
+  <p class="foot">Build v8 · follows Eversports</p>
 </main>
 
 <div class="scrim" id="scrim"></div>
@@ -697,6 +698,10 @@
   function renderNotices(res) {
     const box = $("notices");
     box.innerHTML = "";
+    const check = res.lock ? 0 : ((data.months[curKey] || {}).entries || []).filter(E.needsCheck).length;
+    if (check) box.append(el("div", { class: "notice" }, el("span", { class: "ic", text: "⚠", "aria-hidden": "true" }),
+      el("div", null, el("strong", { text: plural(check, "lesson") + " cancelled on Eversports" }),
+        " still " + (check === 1 ? "counts" : "count") + " as taught. Open " + (check === 1 ? "it" : "each one") + " and tap Cancelled, or Taught to keep " + (check === 1 ? "it" : "them") + " paid.")));
     const snap = res.snap || E.newestSnapshot(snaps());
     E.breaksIn(snap, curKey).forEach(b => {
       const title = b.title.replace(/\s*-\s*lessons resume.*$/i, "");
@@ -730,6 +735,8 @@
       if (off.length) bits.push(off.join(", ") + " cancelled");
     }
     const sub = el("div", { class: "r-sub" }, bits.join(" · "));
+    if (E.needsCheck(e)) sub.append(" · ", el("span", { class: "evx", text: "cancelled on Eversports, check" }));
+    else if (e.done && e.ev && e.ev.cancelled && !e.ev.gone) sub.append(" · cancelled on Eversports, kept");
     if (e.edited) sub.append(" · ", el("span", { class: "ed", text: "changed by you" }));
     if (e.note) sub.append(" · " + e.note);
     return sub;
@@ -810,16 +817,21 @@
     if (lastRes && lastRes.snap && !lastRes.lock) {
       const f = E.freshness(data, curKey, lastRes.snap, new Date());
       if (f.unchecked) lines.push("", "⚠ " + plural(f.unchecked, "lesson") + " after " + prettyStamp(lastRes.snap.pulledMs) +
-        " " + (f.unchecked === 1 ? "is" : "are") + " not checked against Eversports yet. Pull a fresh timetable first to catch cancellations.");
+        " " + (f.unchecked === 1 ? "is" : "are") + " not checked against Eversports yet. Pull a fresh timetable first to see the latest cancellations.");
       if (f.ahead) lines.push("", "⚠ " + plural(f.ahead, "lesson") + " " + (f.ahead === 1 ? "has" : "have") + " not happened yet and " + (f.ahead === 1 ? "is" : "are") + " counted as taught.");
     }
+    const check = (mo.entries || []).filter(E.needsCheck).length;
+    if (check && !(lastRes && lastRes.lock)) lines.push("", "⚠ " + plural(check, "lesson") + " cancelled on Eversports " + (check === 1 ? "is" : "are") + " counted as taught.");
     if (!confirm(lines.join("\n"))) return;
     mo.paid = { at: new Date().toISOString() };
     save(); render();
     toast(monthName(curKey) + " marked paid. It no longer changes with Eversports.");
   }
   function unlockPaid() {
-    if (!confirm("Unlock " + monthName(curKey) + "?\n\nLessons you never changed will follow the Eversports schedule again. Your own changes stay.")) return;
+    const msg = E.beforeSwitch(data, curKey)
+      ? "It goes back to the lessons as they were logged, and you can change them again."
+      : "Lessons you never changed will follow the Eversports timetable again. Your own changes stay.";
+    if (!confirm("Unlock " + monthName(curKey) + "?\n\n" + msg)) return;
     delete data.months[curKey].paid;
     save(); render();
   }
@@ -888,9 +900,7 @@
   // A lesson follows Eversports again as soon as it matches it again.
   function refreshEdited(e) {
     if (e.type !== "regular" || e.src !== "ev" || !e.ev || e.ev.gone) return;
-    const same = e.done === !e.ev.cancelled && Number(e.hours) === Number(e.ev.hours) &&
-                 (e.done || e.cancelReason === E.EV_REASON);
-    e.edited = !same;
+    e.edited = !(e.done && Number(e.hours) === Number(e.ev.hours));
   }
 
   function stepper(value, onChange, disabled) {
@@ -922,7 +932,7 @@
       else if (e.ev.gone) evLine = "No longer on the Eversports timetable.";
       else {
         const off = e.ev.classes.filter(c => c.cancelled).map(c => shortClass(c.name));
-        evLine = e.ev.cancelled ? "Cancelled on Eversports."
+        evLine = e.ev.cancelled ? "Cancelled on Eversports. It counts as taught until you tap Cancelled. Tap Taught to keep it paid."
           : off.length ? "On Eversports. " + off.join(", ") + " cancelled, the rest ran."
           : "On Eversports as planned.";
       }
@@ -933,7 +943,7 @@
         el("div", { class: "group-label", text: "Status" }),
         el("div", { class: "seg" },
           el("button", { class: e.done ? "on good" : "", text: "Taught", disabled: locked,
-            onclick: () => { e.done = true; e.cancelReason = null; refreshEdited(e); save(); render(); } }),
+            onclick: () => { e.done = true; e.cancelReason = null; if (e.ev && e.ev.cancelled) e.kept = true; refreshEdited(e); save(); render(); } }),
           el("button", { class: e.done ? "" : "on bad", text: "Cancelled", disabled: locked,
             onclick: () => { e.done = false; e.cancelReason = e.cancelReason || (e.ev && e.ev.cancelled ? E.EV_REASON : "coach unavailable"); refreshEdited(e); save(); render(); } })));
       if (!e.done) {
@@ -947,8 +957,8 @@
       }
       put(body, el("div", { class: "group-label", text: "Note" }), noteField(e, locked));
       if (!locked && e.src === "ev" && e.edited && !e.ev.gone) {
-        put(body, el("button", { class: "btn", text: "Use the Eversports status again", onclick: () => {
-          E.applyExpected(e, e.ev); e.edited = false; save(); render(); toast("Back in line with Eversports."); } }));
+        put(body, el("button", { class: "btn", text: "Undo my changes", onclick: () => {
+          E.applyExpected(e, e.ev); e.edited = false; delete e.kept; save(); render(); toast("Back to taught, with the Eversports hours."); } }));
       }
       const deletable = !locked && ((e.src === "ev" && e.ev.gone) || (e.src !== "ev" && lastRes.lock !== "legacy"));
       if (deletable) {
@@ -1075,7 +1085,7 @@
       bookmarkletHref().then(h => { if (h) { link.href = h; link.onclick = null; } });
       put(body, 
         el("div", { class: "info" },
-          el("p", { text: "Lessons come from your Eversports class timetable: who teaches which class on which date, and what was cancelled." }),
+          el("p", { text: "Lessons come from your Eversports class timetable: who teaches which class on which date. Cancelling is up to you: a class cancelled on Eversports is flagged on its lesson but counts as taught until you cancel it." }),
           el("p", null, el("strong", { text: "In use now: " }),
             newest ? "pulled " + prettyStamp(newest.pulledMs) + ", " + plural(newest.sessions.length, "class") + ", " + fmtRange(newest) + "." : "nothing loaded.")),
         el("div", { class: "group-label", text: "Pull a fresh copy (laptop, once a week or before paying)" }),
@@ -1085,7 +1095,7 @@
           el("li", { text: "Click the bookmark. The tracker opens with the new timetable and syncs it to your phone." }))),
         el("div", { class: "group-label", text: "What a fresh pull changes" }),
         el("div", { class: "info" },
-          el("p", { text: "Only lessons you never changed, in months not marked paid. Your own changes, extra sessions and paid months stay exactly as they are." })));
+          el("p", { text: "New, moved and removed classes, in months not marked paid, plus the Eversports cancelled flag on each lesson. It never cancels a lesson. Your own changes, extra sessions and paid months stay exactly as they are." })));
     });
   }
 

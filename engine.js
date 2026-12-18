@@ -5,8 +5,11 @@
 // -----------------------
 // Regular lessons are no longer generated from weekly slots. They come from the
 // Eversports class timetable: every dated class taught by a coach in this
-// tracker becomes a lesson for that coach, on that date, at that time, with
-// that class's cancelled flag. Two classes a coach teaches at the same time
+// tracker becomes a lesson for that coach, on that date, at that time.
+// Cancellations are Vlad's call, not Eversports' (Vlad, 18 Dec 2026): a class
+// cancelled on Eversports still counts as taught until he cancels the lesson
+// himself; the row only shows that Eversports has it cancelled.
+// Two classes a coach teaches at the same time
 // (Kesler's Saturday 17:00 Beginner + Aquaphobia) are ONE lesson, one hour of
 // pay, because pay is per hour in the water, not per class.
 //
@@ -227,11 +230,17 @@
     return { classes: x.classes.map(c => ({ name: c.name, cancelled: !!c.cancelled })),
              cancelled: !!x.cancelled, hours: x.hours, time: x.time };
   }
+  // What an untouched lesson looks like: Eversports' time and hours, taught.
+  // A cancellation on Eversports does not cancel it (see the top of the file).
   function applyExpected(e, x) {
     e.time = x.time;
     e.hours = x.hours;
-    e.done = !x.cancelled;
-    e.cancelReason = x.cancelled ? EV_REASON : null;
+    e.done = true;
+    e.cancelReason = null;
+  }
+  // Cancelled on Eversports, still counted as taught, and not looked at yet.
+  function needsCheck(e) {
+    return e.type === "regular" && e.src === "ev" && !!e.ev && !e.ev.gone && !!e.ev.cancelled && e.done && !e.kept;
   }
   function newEvRow(x) {
     const e = { id: uid(), date: x.date, coachId: x.coachId, type: "regular", src: "ev",
@@ -329,7 +338,7 @@
       if (e.type !== "regular") return;
       const at = lessonStart(e);
       if (at > t) { if (e.done) ahead++; return; }
-      if (e.src === "ev" && snap && at > snap.pulledMs) unchecked++;
+      if (e.src === "ev" && !e.edited && snap && at > snap.pulledMs) unchecked++;   // ones you set yourself are settled
     });
     return { unchecked, ahead };
   }
@@ -555,7 +564,7 @@
     EV_REASON, REASONS,
     pad2, ymd, monthKey, parseMonthKey, monthFirst, monthLast, dowOf, todayOf, shiftKey, uid,
     parseSnapshot, pickSnapshot, newestSnapshot, monthsCovered, keepPulls,
-    trainerName, allTrainers, breaksIn, freshness, beforeSwitch,
+    trainerName, allTrainers, breaksIn, freshness, beforeSwitch, needsCheck,
     evKey, expectedFor, applyExpected, evInfo, lockOf, reconcileMonth, legacyEnsure,
     entriesFor, coachTotals, normalize, exportRows, toCSV, legacyUntouched
   };
